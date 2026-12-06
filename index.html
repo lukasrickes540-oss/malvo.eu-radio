@@ -1,0 +1,2143 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>malvo.eu radio – Live Webstream & Studio</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Plus Jakarta Sans, Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'float-slow': 'float 14s ease-in-out infinite',
+                        'spin-vinyl': 'spin 9s linear infinite',
+                        'ripple': 'ripple 2.2s cubic-bezier(0, 0.2, 0.8, 1) infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '33%': { transform: 'translate(28px, -18px) scale(1.04)' },
+                            '66%': { transform: 'translate(-20px, 16px) scale(0.97)' },
+                        },
+                        ripple: {
+                            '0%': { transform: 'scale(0.95)', opacity: '0.65' },
+                            '100%': { transform: 'scale(1.38)', opacity: '0' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Atmospheric Grid + Subtle Noise Backdrop */
+        .bg-studio-grid {
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.024) 1px, transparent 1px);
+            background-size: 48px 48px;
+        }
+
+        /* Luxury Glassmorphism Panel with Top-Edge Specular Highlight */
+        .glass-panel {
+            background: linear-gradient(165deg, rgba(17, 24, 42, 0.72) 0%, rgba(10, 14, 27, 0.84) 100%);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 
+                inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+                0 24px 60px -15px rgba(0, 0, 0, 0.75);
+        }
+
+        .glass-subcard {
+            background: rgba(255, 255, 255, 0.028);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+            transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .glass-subcard:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(34, 211, 238, 0.28);
+            transform: translateY(-2px);
+        }
+
+        /* Vinyl Grooves & Label */
+        .vinyl-disc {
+            background: 
+                radial-gradient(circle at center, #090d16 0 16%, #22d3ee 16.5% 18%, #6366f1 18.5% 33%, #090d16 33.5% 35%, transparent 35.5%),
+                repeating-radial-gradient(circle at center, #0c101b 0px, #0c101b 3px, #171e31 4px, #0c101b 5px);
+            box-shadow: 
+                0 15px 35px rgba(0, 0, 0, 0.8),
+                inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+        }
+
+        .vinyl-paused {
+            animation-play-state: paused !important;
+        }
+
+        /* Custom Lautstärkeregler */
+        input[type="range"].studio-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"].studio-slider::-webkit-slider-runnable-track {
+            height: 7px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.1);
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+        }
+        input[type="range"].studio-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ffffff 0%, #a5f3fc 100%);
+            border: 2px solid #22d3ee;
+            margin-top: -5.5px;
+            box-shadow: 0 0 14px rgba(34, 211, 238, 0.85);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+            box-shadow: 0 0 20px rgba(34, 211, 238, 1);
+        }
+        input[type="range"].studio-slider::-moz-range-track {
+            height: 7px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+        input[type="range"].studio-slider::-moz-range-thumb {
+            height: 18px;
+            width: 18px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 2px solid #22d3ee;
+            box-shadow: 0 0 14px rgba(34, 211, 238, 0.85);
+        }
+
+        /* Dezente Scrollbar */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #050811;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #334155;
+        }
+    </style>
+</head>
+<body class="bg-[#050811] text-slate-100 min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-100 relative overflow-x-hidden">
+
+    <!-- Multi-Layered Atmospheric Aurora & Grid Backdrop -->
+    <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-studio-grid">
+        <div class="absolute inset-0 bg-[radial-gradient(ellipse_80%_55%_at_50%_-10%,rgba(79,70,229,0.22),transparent)]"></div>
+        <div class="absolute -top-36 -left-32 w-[34rem] h-[34rem] bg-indigo-600/20 rounded-full blur-[140px] animate-float-slow"></div>
+        <div class="absolute top-1/4 -right-32 w-[32rem] h-[32rem] bg-cyan-500/15 rounded-full blur-[140px] animate-pulse-slow"></div>
+        <div class="absolute -bottom-36 left-1/4 w-[36rem] h-[36rem] bg-fuchsia-600/12 rounded-full blur-[150px] animate-float-slow" style="animation-delay: -5s;"></div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ÖFFENTLICHER HEADER / STUDIO NAVIGATION                                -->
+    <!-- ===================================================================== -->
+    <header id="public-header" class="w-full border-b border-white/[0.08] bg-[#050811]/75 backdrop-blur-2xl sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
+            <!-- Markenlogo & Name -->
+            <div class="flex items-center gap-3.5">
+                <div class="relative group">
+                    <div class="absolute -inset-1 rounded-2xl bg-gradient-to-r from-cyan-400 via-indigo-500 to-fuchsia-500 opacity-50 blur-sm group-hover:opacity-80 transition-opacity"></div>
+                    <div class="relative w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-400 via-indigo-500 to-purple-600 p-[1.5px]">
+                        <div class="w-full h-full bg-[#070b16] rounded-[14.5px] flex items-center justify-center">
+                            <i class="fa-solid fa-wave-square text-cyan-400 text-lg"></i>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 id="station-name" class="font-display font-extrabold text-xl sm:text-2xl tracking-tight bg-gradient-to-r from-white via-cyan-100 to-indigo-300 bg-clip-text text-transparent">
+                            MALVO.EU RADIO
+                        </h1>
+                        <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-400/25 text-[10px] font-mono font-semibold text-cyan-300 uppercase tracking-wider">
+                            HD 128k
+                        </span>
+                    </div>
+                    <p id="station-tagline" class="text-xs text-slate-400 hidden sm:block">malvo.eu radio • Dein Sound 24/7</p>
+                </div>
+            </div>
+
+            <!-- Live-Status, Stream-URL Kopieren & Radio Backend Button -->
+            <div class="flex items-center gap-2.5 sm:gap-3">
+                <!-- ON AIR LED Pill -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-bold tracking-wider uppercase shadow-[0_0_20px_rgba(244,63,94,0.18)]">
+                    <span class="relative flex h-2.5 w-2.5">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500 shadow-[0_0_8px_#f43f5e]"></span>
+                    </span>
+                    <span class="hidden xs:inline">ON AIR</span>
+                </div>
+
+                <!-- Stream URL kopieren Button -->
+                <button id="copy-stream-btn" type="button" title="Direkte Stream-URL kopieren"
+                    class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] active:scale-95 border border-white/10 hover:border-cyan-400/50 text-xs sm:text-sm font-medium text-slate-200 transition-all duration-200 cursor-pointer">
+                    <i class="fa-regular fa-copy text-cyan-400"></i>
+                    <span class="hidden lg:inline">Stream-URL kopieren</span>
+                </button>
+
+                <!-- Radio Backend (Moderator Login) Button -->
+                <button id="open-backend-btn" type="button" title="Radio Backend für Moderatoren öffnen"
+                    class="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500/25 via-blue-500/20 to-cyan-500/25 hover:from-indigo-500/35 hover:to-cyan-500/35 active:scale-95 border border-indigo-400/35 hover:border-cyan-400/70 text-xs sm:text-sm font-semibold text-white transition-all duration-200 shadow-lg shadow-indigo-950/50 cursor-pointer">
+                    <i class="fa-solid fa-headphones-simple text-cyan-300"></i>
+                    <span>Radio Backend</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- HAUPTBEREICH (ÖFFENTLICHE RADIO-ANSICHT)                              -->
+    <!-- ===================================================================== -->
+    <main id="public-radio-view" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-11 space-y-8">
+
+        <!-- Dynamisches Live-Moderator & Studio-Ticker Banner (wird vom Backend gesteuert) -->
+        <div id="live-studio-banner" class="hidden rounded-2xl bg-gradient-to-r from-indigo-950/90 via-purple-950/85 to-cyan-950/90 border border-cyan-400/35 p-4 sm:px-6 shadow-[0_12px_40px_rgba(34,211,238,0.14)] backdrop-blur-2xl">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center text-rose-400 shrink-0 shadow-[0_0_20px_rgba(244,63,94,0.25)]">
+                        <i class="fa-solid fa-microphone-lines animate-pulse text-base"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2.5 py-0.5 rounded-md bg-rose-500 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-sm">Live im Studio</span>
+                            <span id="banner-mod-info" class="font-display font-bold text-sm sm:text-base text-white">Moderator – Live Show</span>
+                        </div>
+                        <p id="banner-announcement" class="text-xs sm:text-sm text-cyan-200/90 mt-0.5 hidden"></p>
+                    </div>
+                </div>
+                <a href="#wunschbox-section" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition-all self-start md:self-center shrink-0">
+                    <i class="fa-solid fa-paper-plane text-cyan-400"></i>
+                    <span>Gruß / Wunsch senden</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- HERO NOW PLAYING SHOWCASE -->
+        <section class="relative rounded-3xl glass-panel p-6 sm:p-8 lg:p-10 overflow-hidden">
+            <!-- Subtile Neon-Lichtakzente innen -->
+            <div class="pointer-events-none absolute -top-24 -right-24 w-80 h-80 bg-cyan-400/10 rounded-full blur-3xl"></div>
+            <div class="pointer-events-none absolute -bottom-28 -left-20 w-80 h-80 bg-indigo-500/15 rounded-full blur-3xl"></div>
+
+            <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+                
+                <!-- Linke Spalte: Album Cover + Animierte Vinyl-Schallplatte -->
+                <div class="lg:col-span-5 flex flex-col items-center">
+                    <div class="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center sm:justify-start">
+                        <!-- Dynamische Aura hinter dem Cover -->
+                        <div id="cover-glow" class="absolute -inset-3 rounded-3xl bg-gradient-to-tr from-cyan-500/35 via-indigo-500/30 to-fuchsia-500/35 blur-2xl opacity-50 transition-opacity duration-700"></div>
+
+                        <!-- Rotierende Vinyl-Schallplatte (fährt beim Abspielen leicht rechts hervor) -->
+                        <div id="vinyl-disc-wrapper" class="hidden sm:flex items-center justify-center absolute right-0 w-52 h-52 sm:w-56 sm:h-56 rounded-full vinyl-disc animate-spin-vinyl vinyl-paused transition-transform duration-700 ease-out translate-x-2">
+                            <div class="w-5 h-5 rounded-full bg-[#050811] border border-white/25"></div>
+                        </div>
+
+                        <!-- Cover-Rahmen -->
+                        <div class="relative z-10 w-52 h-52 sm:w-56 sm:h-56 rounded-2xl overflow-hidden border border-white/15 bg-slate-900 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+                            <img id="current-cover"
+                                src="https://placehold.co/500x500/0f172a/38bdf8?text=malvo.eu+radio"
+                                alt="Aktuelles Albumcover"
+                                onerror="this.onerror=null;this.src='https://placehold.co/500x500/0f172a/38bdf8?text=malvo.eu+radio';"
+                                class="w-full h-full object-cover transition-transform duration-700 hover:scale-105">
+                            
+                            <!-- Status-Overlay beim Verbinden -->
+                            <div id="buffering-overlay" class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center gap-2.5 text-cyan-300">
+                                <i class="fa-solid fa-circle-notch fa-spin text-3xl"></i>
+                                <span class="text-xs font-semibold tracking-wider uppercase">Verbinde Stream...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Stream-Metadaten Pills unter dem Cover -->
+                    <div class="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400">
+                        <span id="listener-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 text-slate-300">
+                            <i class="fa-solid fa-headphones text-cyan-400"></i>
+                            <span id="listener-count">Live Stream</span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 font-mono text-[11px] text-indigo-300">
+                            <i class="fa-solid fa-signal text-emerald-400"></i> MP3 • 128 kbps
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Rechte Spalte: Song-Infos, Audio-Spectrum Visualizer & Player-Steuerung -->
+                <div class="lg:col-span-7 flex flex-col justify-between space-y-6 text-center lg:text-left">
+                    
+                    <!-- Titel & Künstler -->
+                    <div class="space-y-2">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/25 text-cyan-300 text-xs font-semibold tracking-wide">
+                            <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                            <span>JETZT IM STREAM</span>
+                        </div>
+                        <h2 id="song-title" class="font-display font-extrabold text-2xl sm:text-3xl lg:text-[34px] text-white leading-tight tracking-tight">
+                            Verbinde mit malvo.eu radio...
+                        </h2>
+                        <p id="song-artist" class="text-base sm:text-lg text-slate-300 font-medium">
+                            malvo.eu radio Live-Stream
+                        </p>
+                        <p id="song-album" class="text-xs text-slate-400 italic hidden">
+                            Album: <span id="album-name"></span>
+                        </p>
+                    </div>
+
+                    <!-- Audio Visualizer Canvas mit Peak-Caps -->
+                    <div class="relative w-full h-24 rounded-2xl bg-[#060914]/90 border border-white/[0.08] overflow-hidden p-2.5 shadow-inner">
+                        <canvas id="visualizer-canvas" class="w-full h-full block rounded-xl"></canvas>
+                        <div id="visualizer-hint" class="absolute inset-0 flex items-center justify-center text-xs text-slate-400 pointer-events-none gap-2">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400/60"></span>
+                            <span>Klicke auf Play, um den Live-Stream zu starten</span>
+                        </div>
+                    </div>
+
+                    <!-- Player Controls: Play/Pause Pill-Button + Lautstärke-Konsole -->
+                    <div class="flex flex-col sm:flex-row items-center gap-4 pt-1">
+                        <!-- Play / Pause Button mit Ripple-Glow -->
+                        <div class="relative w-full sm:w-auto">
+                            <div id="play-ripple" class="hidden absolute -inset-1 rounded-2xl bg-gradient-to-r from-cyan-400 to-indigo-500 opacity-40 blur-md"></div>
+                            <button id="play-pause-btn" type="button"
+                                class="relative w-full sm:w-auto min-w-[186px] px-7 py-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 hover:brightness-110 active:scale-[0.98] text-slate-950 font-display font-extrabold text-base flex items-center justify-center gap-3 shadow-[0_10px_30px_rgba(34,211,238,0.3)] transition-all duration-200 cursor-pointer">
+                                <i id="play-icon" class="fa-solid fa-play text-lg"></i>
+                                <span id="play-text">Stream starten</span>
+                            </button>
+                        </div>
+
+                        <!-- Lautstärkeregler & Mute -->
+                        <div class="w-full sm:flex-1 flex items-center gap-3.5 px-4 py-3.5 rounded-2xl bg-white/[0.035] border border-white/10">
+                            <button id="mute-btn" type="button" aria-label="Ton stummschalten"
+                                class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-cyan-300 transition-colors flex items-center justify-center cursor-pointer shrink-0">
+                                <i id="volume-icon" class="fa-solid fa-volume-high text-sm"></i>
+                            </button>
+                            <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.8"
+                                aria-label="Lautstärke" class="studio-slider w-full">
+                            <span id="volume-percent" class="text-xs font-mono font-semibold text-cyan-300 w-10 text-right shrink-0">80%</span>
+                        </div>
+
+                        <!-- Manueller Metadaten-Refresh -->
+                        <button id="refresh-api-btn" type="button" title="Song-Infos jetzt aktualisieren"
+                            class="p-3.5 rounded-2xl bg-white/[0.035] hover:bg-white/[0.09] border border-white/10 hover:border-cyan-400/40 text-slate-300 hover:text-cyan-300 transition-all cursor-pointer shrink-0">
+                            <i id="refresh-icon" class="fa-solid fa-rotate text-sm"></i>
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- UNTERER BEREICH: 2-Spalten-Layout (Links: Vorschau, Sendeplan & Wunschbox | Rechts: Playlist-Historie) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- Linke Spalte (5 Spalten): Als Nächstes, Sendeplan & Hörer-Wunschbox -->
+            <div class="lg:col-span-5 space-y-8">
+                
+                <!-- Karte: Als Nächstes (Next Artists) -->
+                <section class="rounded-3xl glass-panel p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-300">
+                                <i class="fa-solid fa-forward-step"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-lg text-white">Als Nächstes</h3>
+                                <p class="text-[11px] text-slate-400">Kommende Künstler im Programm</p>
+                            </div>
+                        </div>
+                        <span class="text-[11px] font-mono text-purple-300 bg-purple-500/10 border border-purple-500/20 px-2.5 py-1 rounded-full">Vorschau</span>
+                    </div>
+                    <div id="next-artists-list" class="space-y-2.5">
+                        <div class="p-3.5 rounded-2xl glass-subcard text-sm text-slate-400 flex items-center gap-3">
+                            <i class="fa-solid fa-music text-purple-400/60"></i>
+                            <span>Lade kommende Künstler...</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Karte: Aktueller Sendeplan -->
+                <section class="rounded-3xl glass-panel p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
+                                <i class="fa-regular fa-calendar-check"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-lg text-white">Sendeplan</h3>
+                                <p class="text-[11px] text-slate-400">Shows & Auto-DJ Zeiten</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="schedule-container" class="space-y-3 text-sm">
+                        <div class="p-4 rounded-2xl glass-subcard flex items-start justify-between gap-3">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-400">Aktuelle Sendung</span>
+                                <h4 id="schedule-current-name" class="font-display font-bold text-white mt-0.5">24/7 Auto-DJ & Hits</h4>
+                                <p id="schedule-current-desc" class="text-xs text-slate-400 mt-1 line-clamp-2">Die besten Tracks rund um die Uhr im Stream auf malvo.eu radio.</p>
+                            </div>
+                            <span id="schedule-current-time" class="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/25 shrink-0">
+                                Live
+                            </span>
+                        </div>
+
+                        <div id="schedule-next-box" class="p-3.5 rounded-2xl glass-subcard flex items-start justify-between gap-3 hidden">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-purple-400">Danach im Programm</span>
+                                <h4 id="schedule-next-name" class="font-semibold text-slate-200 mt-0.5">-</h4>
+                            </div>
+                            <span id="schedule-next-time" class="text-xs font-mono px-2.5 py-1 rounded-lg bg-white/5 text-slate-400 shrink-0">
+                                -
+                            </span>
+                        </div>
+
+                        <!-- Eigene geplante Moderator-Sendungen aus dem Backend -->
+                        <div id="custom-schedule-public-list" class="space-y-2.5 pt-1"></div>
+                    </div>
+                </section>
+
+                <!-- Karte: Hörer-Wunschbox & Grußbox -->
+                <section id="wunschbox-section" class="rounded-3xl glass-panel p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-300">
+                                <i class="fa-solid fa-envelope-open-text"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-lg text-white">Wunschbox & Grüße</h3>
+                                <p class="text-xs text-slate-400">Direkt ins Studio von malvo.eu radio</p>
+                            </div>
+                        </div>
+                        <span id="wunschbox-public-badge" class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold">
+                            Geöffnet
+                        </span>
+                    </div>
+
+                    <form id="public-wish-form" class="space-y-3">
+                        <div>
+                            <input id="wish-sender" type="text" required maxlength="40" placeholder="Dein Name / Nickname"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-[#070b15]/80 border border-white/10 focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-400/15 focus:outline-none text-sm text-white placeholder-slate-500 transition-all">
+                        </div>
+                        <div>
+                            <input id="wish-song" type="text" maxlength="80" placeholder="Musikwunsch (Interpret – Titel, optional)"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-[#070b15]/80 border border-white/10 focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-400/15 focus:outline-none text-sm text-white placeholder-slate-500 transition-all">
+                        </div>
+                        <div>
+                            <textarea id="wish-message" rows="2" required maxlength="220" placeholder="Dein Gruß an die Community oder den Moderator..."
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-[#070b15]/80 border border-white/10 focus:border-cyan-400/70 focus:ring-2 focus:ring-cyan-400/15 focus:outline-none text-sm text-white placeholder-slate-500 transition-all resize-none"></textarea>
+                        </div>
+                        <button id="wish-submit-btn" type="submit"
+                            class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-400 hover:brightness-110 active:scale-[0.99] text-slate-950 font-display font-bold text-sm transition-all shadow-lg shadow-cyan-500/20 cursor-pointer flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-paper-plane"></i>
+                            <span>Ins Studio senden</span>
+                        </button>
+                    </form>
+                    <div id="wunschbox-closed-notice" class="hidden p-4 rounded-2xl bg-white/[0.03] border border-white/10 text-xs text-slate-400 text-center">
+                        Die Wunschbox ist aktuell geschlossen. Schalte bald wieder ein!
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- Rechte Spalte (7 Spalten): Playlist-Historie (Zuletzt gespielt) -->
+            <div class="lg:col-span-7">
+                <section class="rounded-3xl glass-panel p-6 sm:p-7 h-full flex flex-col">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-300">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-lg sm:text-xl text-white">Zuletzt gespielt</h3>
+                                <p class="text-xs text-slate-400">Live-Historie auf malvo.eu radio</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-mono text-slate-400 hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            Auto-Sync
+                        </span>
+                    </div>
+
+                    <!-- Liste der letzten Songs -->
+                    <div id="last-songs-list" class="space-y-3 flex-1">
+                        <!-- Lade-Platzhalter -->
+                        <div class="p-4 rounded-2xl bg-white/5 animate-pulse flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-xl bg-slate-800"></div>
+                            <div class="flex-1 space-y-2">
+                                <div class="h-4 bg-slate-800 rounded w-1/2"></div>
+                                <div class="h-3 bg-slate-800 rounded w-1/3"></div>
+                            </div>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-white/5 animate-pulse flex items-center gap-4">
+                            <div class="w-12 h-12 rounded-xl bg-slate-800"></div>
+                            <div class="flex-1 space-y-2">
+                                <div class="h-4 bg-slate-800 rounded w-2/3"></div>
+                                <div class="h-3 bg-slate-800 rounded w-1/4"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- RADIO BACKEND: MODERATOR LOGIN VIEW (Exakt im Design des Screenshots) -->
+    <!-- ===================================================================== -->
+    <section id="backend-login-view" class="hidden fixed inset-0 z-50 overflow-y-auto bg-gradient-to-br from-[#060913] via-[#090e1d] to-[#081826] flex flex-col items-center justify-center p-4 sm:p-6">
+        <!-- Subtile Hintergrund-Lichtakzente -->
+        <div class="pointer-events-none fixed inset-0 overflow-hidden bg-studio-grid">
+            <div class="absolute -top-24 -left-24 w-[28rem] h-[28rem] bg-indigo-950/45 rounded-full blur-[120px]"></div>
+            <div class="absolute -bottom-24 -right-24 w-[30rem] h-[30rem] bg-cyan-950/40 rounded-full blur-[130px]"></div>
+        </div>
+
+        <!-- Login Card (#161b29) mit feinem Ambient-Glow -->
+        <div class="relative w-full max-w-[440px]">
+            <div class="pointer-events-none absolute -inset-0.5 rounded-[26px] bg-gradient-to-r from-indigo-500/25 via-purple-500/15 to-cyan-400/25 blur-md"></div>
+            <div class="relative w-full rounded-[24px] bg-[#161b29] border border-white/[0.09] shadow-[0_25px_70px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.1)] px-7 py-10 sm:px-10 sm:py-11">
+                
+                <!-- Titel & Untertitel exakt wie im Bild -->
+                <div class="text-center mb-8">
+                    <h2 class="text-[28px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">
+                        Radio Backend
+                    </h2>
+                    <p class="text-[15px] text-slate-400 mt-1.5 font-normal">
+                        Bitte melde dich an
+                    </p>
+                </div>
+
+                <!-- Fehlermeldung bei falschem Login -->
+                <div id="login-error-box" class="hidden mb-5 px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium text-center">
+                    Benutzername oder Passwort ist nicht korrekt.
+                </div>
+
+                <!-- Login Formular -->
+                <form id="backend-login-form" class="space-y-6">
+                    
+                    <!-- Feld 1: Benutzername mit Floating-Notch-Label -->
+                    <div class="relative">
+                        <label for="backend-username"
+                            class="absolute -top-2.5 left-3.5 px-1.5 bg-[#161b29] text-[12px] font-medium text-slate-300 tracking-wide z-10 select-none">
+                            Benutzername
+                        </label>
+                        <input id="backend-username" type="text" autocomplete="username" required
+                            class="w-full h-[54px] px-4 rounded-[12px] bg-[#1c2233]/90 border-[1.5px] border-white/10 focus:border-[#5b6be8] focus:ring-2 focus:ring-[#5b6be8]/25 focus:outline-none text-white text-[15px] transition-all">
+                    </div>
+
+                    <!-- Feld 2: Passwort mit Floating-Notch-Label & Auge-Icon -->
+                    <div class="relative">
+                        <label for="backend-password"
+                            class="absolute -top-2.5 left-3.5 px-1.5 bg-[#161b29] text-[12px] font-medium text-slate-300 tracking-wide z-10 select-none">
+                            Passwort
+                        </label>
+                        <input id="backend-password" type="password" autocomplete="current-password" required
+                            class="w-full h-[54px] pl-4 pr-12 rounded-[12px] bg-[#1c2233]/90 border-[1.5px] border-white/10 focus:border-[#5b6be8] focus:ring-2 focus:ring-[#5b6be8]/25 focus:outline-none text-white text-[15px] transition-all">
+                        <button id="toggle-password-visibility" type="button" aria-label="Passwort anzeigen oder verbergen"
+                            class="absolute right-3.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-slate-400 hover:text-slate-200 transition-colors cursor-pointer">
+                            <i id="password-eye-icon" class="fa-solid fa-eye text-[15px]"></i>
+                        </button>
+                    </div>
+
+                    <!-- Submit Button mit horizontalem Verlauf (#6366f1 -> #22d3ee) -->
+                    <button type="submit"
+                        class="w-full h-[54px] mt-2 rounded-[14px] bg-gradient-to-r from-[#6366f1] via-[#4f8df9] to-[#22d3ee] hover:brightness-110 active:scale-[0.99] text-white font-bold text-[16px] tracking-wide shadow-lg shadow-indigo-500/25 transition-all cursor-pointer">
+                        Einloggen
+                    </button>
+                </form>
+                <div class="mt-7 pt-5 border-t border-white/[0.06] flex flex-col items-center gap-3 text-xs text-slate-400">
+                    <button id="close-backend-login-btn" type="button"
+                        class="text-slate-400 hover:text-white transition-colors flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-arrow-left text-[11px]"></i>
+                        <span>Zurück zu malvo.eu radio</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- RADIO BACKEND: MODERATOR STUDIO CONSOLE (Nach erfolgreichem Login)    -->
+    <!-- ===================================================================== -->
+    <section id="backend-dashboard-view" class="hidden min-h-screen bg-[#050811] bg-studio-grid text-slate-100">
+        <!-- Backend Top-Navbar -->
+        <header class="w-full border-b border-white/[0.08] bg-[#0b101d]/85 backdrop-blur-2xl sticky top-0 z-40">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#6366f1] to-[#22d3ee] flex items-center justify-center text-white shadow-lg shadow-indigo-500/25">
+                        <i class="fa-solid fa-sliders"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-display font-extrabold text-lg sm:text-xl text-white">malvo.eu radio</h2>
+                            <span class="px-2.5 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[11px] font-semibold">Studio Console</span>
+                        </div>
+                        <p class="text-xs text-slate-400">Eingeloggt als <strong id="logged-in-user-label" class="text-cyan-400 font-mono">moderator</strong></p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2.5 sm:gap-3">
+                    <button id="switch-to-public-btn" type="button"
+                        class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs sm:text-sm font-medium text-slate-200 transition-all cursor-pointer">
+                        <i class="fa-solid fa-radio text-cyan-400"></i>
+                        <span class="hidden sm:inline">Zur Live-Seite</span>
+                    </button>
+                    <button id="backend-logout-btn" type="button"
+                        class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs sm:text-sm font-semibold text-rose-300 transition-all cursor-pointer">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span>Logout</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Dashboard Inhalt -->
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+            
+            <!-- Obere Status-Karten (Quick-Stats) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="p-5 rounded-2xl glass-panel">
+                    <div class="text-xs text-slate-400 mb-1.5 flex items-center justify-between">
+                        <span>Studio-Status</span>
+                        <i class="fa-solid fa-tower-broadcast text-rose-400/70"></i>
+                    </div>
+                    <div id="dash-stat-onair" class="text-lg font-display font-bold text-slate-300 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span> Auto-DJ aktiv
+                    </div>
+                </div>
+                <div class="p-5 rounded-2xl glass-panel">
+                    <div class="text-xs text-slate-400 mb-1.5 flex items-center justify-between">
+                        <span>Aktuelle Zuhörer</span>
+                        <i class="fa-solid fa-headphones text-cyan-400/70"></i>
+                    </div>
+                    <div id="dash-stat-listeners" class="text-lg font-display font-bold text-cyan-400">Live verbunden</div>
+                </div>
+                <div class="p-5 rounded-2xl glass-panel">
+                    <div class="text-xs text-slate-400 mb-1.5 flex items-center justify-between">
+                        <span>Offene Wünsche / Grüße</span>
+                        <i class="fa-solid fa-envelope-open-text text-indigo-400/70"></i>
+                    </div>
+                    <div id="dash-stat-wishes" class="text-lg font-display font-bold text-indigo-400">0 Einträge</div>
+                </div>
+                <div class="p-5 rounded-2xl glass-panel">
+                    <div class="text-xs text-slate-400 mb-1.5 flex items-center justify-between">
+                        <span>Aktueller Stream-Track</span>
+                        <i class="fa-solid fa-music text-purple-400/70"></i>
+                    </div>
+                    <div id="dash-stat-track" class="text-sm font-semibold text-white truncate">Lade laut.fm...</div>
+                </div>
+            </div>
+
+            <!-- Haupt-Grid im Backend -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                
+                <!-- Linke Spalte (5 Spalten): On-Air Studio Steuerung & Stream/Encoder Daten -->
+                <div class="lg:col-span-5 space-y-8">
+                    
+                    <!-- Karte 1: On-Air & Studio-Banner Steuerung -->
+                    <div class="rounded-3xl glass-panel p-6 space-y-5">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                                    <i class="fa-solid fa-microphone-lines"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-display font-bold text-lg text-white">On-Air Steuerung</h3>
+                                    <p class="text-xs text-slate-400">Live-Moderation auf der Hauptseite anzeigen</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1.5">Moderator Name</label>
+                                <input id="be-mod-name" type="text" placeholder="z.B. DJ Malvo"
+                                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#0a0f1d] border border-white/10 focus:border-[#5b6be8] focus:outline-none text-sm text-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1.5">Aktueller Sendungstitel</label>
+                                <input id="be-show-title" type="text" placeholder="z.B. Evening Club Mix"
+                                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#0a0f1d] border border-white/10 focus:border-[#5b6be8] focus:outline-none text-sm text-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1.5">Live-Ticker / Studio-Mitteilung (optional)</label>
+                                <input id="be-announcement" type="text" placeholder="z.B. Schickt jetzt eure Grüße in die Wunschbox!"
+                                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#0a0f1d] border border-white/10 focus:border-[#5b6be8] focus:outline-none text-sm text-white">
+                            </div>
+
+                            <!-- Schalter: Live On Air gehen -->
+                            <div class="pt-1 flex items-center justify-between p-3.5 rounded-2xl bg-[#0a0f1d] border border-white/10">
+                                <div>
+                                    <div class="text-sm font-semibold text-white">Live On-Air Banner</div>
+                                    <div class="text-xs text-slate-400">Zeigt dich live auf malvo.eu radio</div>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input id="be-onair-toggle" type="checkbox" class="sr-only peer">
+                                    <div class="w-12 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-6 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-500"></div>
+                                </label>
+                            </div>
+
+                            <button id="be-save-studio-btn" type="button"
+                                class="w-full py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#22d3ee] hover:brightness-110 active:scale-[0.99] text-white font-display font-bold text-sm transition-all shadow-lg shadow-indigo-500/20 cursor-pointer">
+                                Studio-Status speichern & veröffentlichen
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Karte 2: Sendeplan-Manager -->
+                    <div class="rounded-3xl glass-panel p-6 space-y-5">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                                <i class="fa-solid fa-calendar-plus"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-lg text-white">Sendeplan-Manager</h3>
+                                <p class="text-xs text-slate-400">Sendungen für malvo.eu radio eintragen</p>
+                            </div>
+                        </div>
+
+                        <form id="be-schedule-form" class="space-y-3">
+                            <div class="grid grid-cols-2 gap-3">
+                                <input id="be-sched-day" type="text" required placeholder="Tag (z.B. Heute / Fr)"
+                                    class="px-3.5 py-2.5 rounded-xl bg-[#0a0f1d] border border-white/10 focus:border-[#5b6be8] focus:outline-none text-sm text-white">
+                                <input id="be-sched-time" type="text" required placeholder="Zeit (z.B. 20:00 - 22:00)"
+                                    class="px-3.5 py-2.5 rounded-xl bg-[#0a0f1d] border border-white/10 focus:border-[#5b6be8] focus:outline-none text-sm text-white">
+                            </div>
+                            <input id="be-sched-title" type="text" required placeholder="Sendungstitel & Moderator"
+                                class="w-full px-3.5 py-2.5 rounded-xl bg-[#0a0f1d] border border-white/10 focus:border-[#5b6be8] focus:outline-none text-sm text-white">
+                            <button type="submit"
+                                class="w-full py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-sm font-semibold text-cyan-300 transition-colors cursor-pointer">
+                                <i class="fa-solid fa-plus mr-1.5"></i> Sendung hinzufügen
+                            </button>
+                        </form>
+
+                        <div id="be-schedule-list" class="space-y-2.5 pt-1"></div>
+                    </div>
+
+                    <!-- Karte 3: Stream & DJ Encoder Infos -->
+                    <div class="rounded-3xl glass-panel p-6 space-y-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
+                                <i class="fa-solid fa-server"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-display font-bold text-lg text-white">Stream & laut.fm Info</h3>
+                                <p class="text-xs text-slate-400">Technische Daten für DJ-Software</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5 text-xs">
+                            <div class="p-3 rounded-xl bg-[#0a0f1d] border border-white/5 flex items-center justify-between gap-2">
+                                <span class="text-slate-400">Hörer-Stream:</span>
+                                <code class="text-cyan-400 font-mono truncate">https://stream.laut.fm/vexorahost</code>
+                            </div>
+                            <div class="p-3 rounded-xl bg-[#0a0f1d] border border-white/5 flex items-center justify-between gap-2">
+                                <span class="text-slate-400">Station-ID / API:</span>
+                                <code class="text-indigo-300 font-mono">vexorahost (malvo.eu radio)</code>
+                            </div>
+                            <div class="p-3 rounded-xl bg-[#0a0f1d] border border-white/5 flex items-center justify-between gap-2">
+                                <span class="text-slate-400">Format:</span>
+                                <span class="text-slate-200 font-medium">MP3 • 128 kbps • Stereo</span>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Rechte Spalte (7 Spalten): Wunschbox & Hörergrüße Moderation -->
+                <div class="lg:col-span-7">
+                    <div class="rounded-3xl glass-panel p-6 sm:p-7 h-full flex flex-col">
+                        <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                                    <i class="fa-solid fa-comments"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-display font-bold text-lg sm:text-xl text-white">Wunschbox & Grüße</h3>
+                                    <p class="text-xs text-slate-400">Live-Eingang von der Hörer-Seite</p>
+                                </div>
+                            </div>
+
+                            <!-- Wunschbox Öffnen / Schließen Toggle -->
+                            <div class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#0a0f1d] border border-white/10">
+                                <span class="text-xs font-medium text-slate-300">Wunschbox offen</span>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input id="be-wishbox-open-toggle" type="checkbox" checked class="sr-only peer">
+                                    <div class="w-10 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Liste der eingegangenen Wünsche -->
+                        <div id="be-wishes-list" class="space-y-3 flex-1"></div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- ===================================================================== -->
+            <!-- DIREKTE MALVO.EU BOT VERBINDUNG & API (Ohne Discord)                  -->
+            <!-- ===================================================================== -->
+            <div class="rounded-3xl glass-panel border-cyan-500/25 p-6 sm:p-8 space-y-6">
+                <!-- Bereichs-Header -->
+                <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#6366f1] to-[#22d3ee] flex items-center justify-center text-white text-xl shadow-lg shadow-cyan-500/25">
+                            <i class="fa-solid fa-microchip"></i>
+                        </div>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="font-display font-bold text-lg sm:text-xl text-white">malvo.eu Bot Verbindung & API</h3>
+                                <span id="bot-connection-badge" class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-white/10 text-slate-400 text-[11px] font-semibold">
+                                    Nicht konfiguriert
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Direkte REST-API & Event-Bridge für deinen malvo.eu Bot</p>
+                        </div>
+                    </div>
+
+                    <button id="be-bot-test-btn" type="button"
+                        class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#22d3ee] hover:brightness-110 active:scale-[0.98] text-white font-display font-bold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 transition-all cursor-pointer">
+                        <i class="fa-solid fa-satellite-dish"></i>
+                        <span>Verbindung zu malvo.eu Bot testen</span>
+                    </button>
+                </div>
+
+                <!-- 2-Spalten-Grid: malvo.eu API-Zugang & Event-Switches / Server-Snippets -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    
+                    <!-- Linke Spalte (6 Spalten): Serverseitige Bot-Anbindung & automatische Events -->
+                    <div class="lg:col-span-6 space-y-5">
+                        <div class="rounded-2xl bg-[#0a0f1d] border border-cyan-500/20 p-4 space-y-2">
+                            <div class="text-sm font-semibold text-cyan-200">Sichere Server-Verbindung</div>
+                            <p class="text-xs leading-relaxed text-slate-300">Bot-Adresse und API-Token werden ausschließlich auf dem MALVO-Server in der .env-Datei verwahrt. Der Browser erhält niemals den geheimen Token und sendet Events nur an diese Website.</p>
+                            <p class="text-[11px] text-slate-500">Server-Konfiguration: MALVO_BOT_WEBHOOK_URL und MALVO_BOT_TOKEN</p>
+                        </div>
+
+                        <!-- Automatische malvo.eu Bot Events -->
+                        <div class="space-y-3 pt-1">
+                            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400">Automatische malvo.eu Bot Events</div>
+                            
+                            <!-- Switch 1: On-Air & Show-Status -->
+                            <div class="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#0a0f1d] border border-white/10">
+                                <div>
+                                    <div class="text-sm font-semibold text-white flex flex-wrap items-center gap-2">
+                                        <span>On-Air & Show-Status an malvo.eu senden</span>
+                                        <code class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 font-mono">malvo.radio.onair</code>
+                                    </div>
+                                    <div class="text-xs text-slate-400 mt-0.5">Überträgt Moderator, Show-Name, Ticker und Live-Status beim Umschalten</div>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input id="be-bot-toggle-onair" type="checkbox" checked class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                                </label>
+                            </div>
+
+                            <!-- Switch 2: Hörer-Wunschbox -->
+                            <div class="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#0a0f1d] border border-white/10">
+                                <div>
+                                    <div class="text-sm font-semibold text-white flex flex-wrap items-center gap-2">
+                                        <span>Hörer-Wunschbox an malvo.eu weiterleiten</span>
+                                        <code class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-mono">malvo.radio.wish</code>
+                                    </div>
+                                    <div class="text-xs text-slate-400 mt-0.5">Leitet neue Musikwünsche und Grüße sofort als JSON-Event an den Bot weiter</div>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input id="be-bot-toggle-wishes" type="checkbox" checked class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-500"></div>
+                                </label>
+                            </div>
+
+                            <!-- Switch 3: Song-Wechsel -->
+                            <div class="flex items-center justify-between gap-4 p-3.5 rounded-2xl bg-[#0a0f1d] border border-white/10">
+                                <div>
+                                    <div class="text-sm font-semibold text-white flex flex-wrap items-center gap-2">
+                                        <span>Song-Wechsel an malvo.eu pushen</span>
+                                        <code class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono">malvo.radio.track</code>
+                                    </div>
+                                    <div class="text-xs text-slate-400 mt-0.5">Sendet Titel, Artist und Cover automatisch bei jedem neuen Track von laut.fm</div>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input id="be-bot-toggle-track" type="checkbox" checked class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-700 rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Rechte Spalte (6 Spalten): malvo.eu JSON-Payload & Server-Empfänger-Snippets -->
+                    <div class="lg:col-span-6 space-y-5">
+                        
+                        <!-- Live malvo.eu JSON-Payload Vorschau -->
+                        <div class="rounded-2xl bg-[#080c17] border border-white/10 overflow-hidden">
+                            <div class="px-4 py-2.5 bg-[#0e1526] border-b border-white/10 flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                    <span class="text-xs font-semibold text-slate-200">malvo.eu JSON-Payload (Live-Vorschau)</span>
+                                </div>
+                                <button id="be-copy-json-btn" type="button"
+                                    class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold transition-colors cursor-pointer">
+                                    <i class="fa-regular fa-copy"></i>
+                                    <span>JSON kopieren</span>
+                                </button>
+                            </div>
+                            <pre id="be-bot-json-preview" class="p-4 text-[11px] sm:text-xs font-mono text-cyan-300/95 overflow-x-auto leading-relaxed max-h-56"></pre>
+                        </div>
+
+                        <!-- Umschaltbare Empfänger-Snippets für Node.js / Express & Python / Flask -->
+                        <div class="rounded-2xl bg-[#080c17] border border-white/10 overflow-hidden">
+                            <div class="px-4 py-2 bg-[#0e1526] border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-1.5">
+                                    <button id="tab-snippet-node" type="button"
+                                        class="px-3 py-1 rounded-lg bg-indigo-500 text-white text-xs font-semibold transition-colors cursor-pointer">
+                                        Node.js / Express (malvo.eu Backend)
+                                    </button>
+                                    <button id="tab-snippet-python" type="button"
+                                        class="px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-colors cursor-pointer">
+                                        Python / Flask (malvo.eu Backend)
+                                    </button>
+                                </div>
+                                <button id="be-copy-snippet-btn" type="button"
+                                    class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-slate-200 text-[11px] font-semibold transition-colors cursor-pointer">
+                                    <i class="fa-regular fa-copy text-cyan-400"></i>
+                                    <span>Code kopieren</span>
+                                </button>
+                            </div>
+                            <pre id="be-bot-code-snippet" class="p-4 text-[11px] font-mono text-slate-300 overflow-x-auto leading-relaxed max-h-60"></pre>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer id="public-footer" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 mt-8 border-t border-white/[0.08] text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <div>
+            &copy; <span id="current-year"></span> <strong class="text-slate-300">malvo.eu radio</strong>. Alle Rechte vorbehalten.
+        </div>
+        <div class="flex items-center gap-4">
+            <a href="https://stream.laut.fm/vexorahost" target="_blank" rel="noopener noreferrer" class="hover:text-cyan-400 transition-colors flex items-center gap-1.5">
+                <i class="fa-solid fa-tower-broadcast text-cyan-400/70"></i> Direktstream öffnen
+            </a>
+        </div>
+    </footer>
+
+    <!-- Toast Benachrichtigung (ersetzt alert()) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Verstecktes HTML5 Audio Element -->
+    <audio id="radio-audio" preload="none" crossorigin="anonymous"></audio>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // Konfiguration
+            const STATION_ID = 'vexorahost';
+            const STREAM_URL = `https://stream.laut.fm/${STATION_ID}`;
+            const API_BASE = `https://api.laut.fm/station/${STATION_ID}`;
+
+            // DOM-Referenzen
+            const audio = document.getElementById('radio-audio');
+            const playPauseBtn = document.getElementById('play-pause-btn');
+            const playIcon = document.getElementById('play-icon');
+            const playText = document.getElementById('play-text');
+            const playRipple = document.getElementById('play-ripple');
+            const bufferingOverlay = document.getElementById('buffering-overlay');
+            const coverGlow = document.getElementById('cover-glow');
+            const vinylDiscWrapper = document.getElementById('vinyl-disc-wrapper');
+
+            const volumeSlider = document.getElementById('volume-slider');
+            const volumePercent = document.getElementById('volume-percent');
+            const muteBtn = document.getElementById('mute-btn');
+            const volumeIcon = document.getElementById('volume-icon');
+
+            const copyStreamBtn = document.getElementById('copy-stream-btn');
+            const refreshApiBtn = document.getElementById('refresh-api-btn');
+            const refreshIcon = document.getElementById('refresh-icon');
+
+            // Metadaten DOM-Referenzen
+            const songTitleEl = document.getElementById('song-title');
+            const songArtistEl = document.getElementById('song-artist');
+            const songAlbumEl = document.getElementById('song-album');
+            const albumNameEl = document.getElementById('album-name');
+            const currentCoverEl = document.getElementById('current-cover');
+            const listenerCountEl = document.getElementById('listener-count');
+
+            const nextArtistsListEl = document.getElementById('next-artists-list');
+            const lastSongsListEl = document.getElementById('last-songs-list');
+            const scheduleCurrentNameEl = document.getElementById('schedule-current-name');
+            const scheduleCurrentDescEl = document.getElementById('schedule-current-desc');
+            const scheduleCurrentTimeEl = document.getElementById('schedule-current-time');
+            const scheduleNextBoxEl = document.getElementById('schedule-next-box');
+            const scheduleNextNameEl = document.getElementById('schedule-next-name');
+            const scheduleNextTimeEl = document.getElementById('schedule-next-time');
+
+            // Canvas Visualizer
+            const canvas = document.getElementById('visualizer-canvas');
+            const ctx = canvas.getContext('2d');
+            const visualizerHint = document.getElementById('visualizer-hint');
+
+            // =====================================================================
+            // RADIO BACKEND & MODERATOR-STATE (Synchronisiert über localStorage)
+            // =====================================================================
+            const STORAGE_KEY_STUDIO = 'malvo_radio_studio_state_v1';
+            const STORAGE_KEY_WISHES = 'malvo_radio_wishes_v1';
+            const STORAGE_KEY_SCHEDULE = 'malvo_radio_schedule_v1';
+            const STORAGE_KEY_BOT = 'malvo_radio_bot_config_v2';
+            let csrfToken = '';
+            // Alte, unsichere Bot-Konfiguration mit eventuell gespeichertem Token entfernen.
+            localStorage.removeItem('malvo_radio_bot_config_v1');
+
+            // Standard-Zustand laden oder initialisieren
+            let studioState = JSON.parse(localStorage.getItem(STORAGE_KEY_STUDIO)) || {
+                isLive: false,
+                modName: 'DJ Malvo',
+                showTitle: 'Malvo Prime Beats',
+                announcement: 'Willkommen bei malvo.eu radio! Schickt eure Musikwünsche direkt in die Wunschbox.',
+                wishboxOpen: true
+            };
+
+            let botConfig = { sendOnAir: true, sendWishes: true, sendTrack: true, lastStatus: 'ready' };
+
+            let activeSnippetLang = 'node';
+
+            let wishesList = JSON.parse(localStorage.getItem(STORAGE_KEY_WISHES)) || [
+                {
+                    id: 101,
+                    sender: 'Lukas_99',
+                    song: 'David Guetta & Bebe Rexha - I\'m Good (Blue)',
+                    message: 'Liebe Grüße ans gesamte malvo.eu radio Team! Mega Stream heute Abend!',
+                    time: '16:30',
+                    played: false
+                },
+                {
+                    id: 102,
+                    sender: 'Sarah',
+                    song: 'Purple Disco Machine - Hypnotized',
+                    message: 'Grüße an meine Mädels im Auto auf dem Weg nach Hause!',
+                    time: '16:42',
+                    played: false
+                }
+            ];
+
+            let customSchedule = JSON.parse(localStorage.getItem(STORAGE_KEY_SCHEDULE)) || [
+                {
+                    id: 201,
+                    day: 'Heute',
+                    time: '20:00 – 22:00',
+                    title: 'Malvo Nightlife Mix (Live Moderation)'
+                }
+            ];
+
+            // Backend DOM-Referenzen
+            const publicHeader = document.getElementById('public-header');
+            const publicRadioView = document.getElementById('public-radio-view');
+            const publicFooter = document.getElementById('public-footer');
+            const openBackendBtn = document.getElementById('open-backend-btn');
+
+            const backendLoginView = document.getElementById('backend-login-view');
+            const backendLoginForm = document.getElementById('backend-login-form');
+            const backendUsernameInput = document.getElementById('backend-username');
+            const backendPasswordInput = document.getElementById('backend-password');
+            const togglePasswordBtn = document.getElementById('toggle-password-visibility');
+            const passwordEyeIcon = document.getElementById('password-eye-icon');
+            const loginErrorBox = document.getElementById('login-error-box');
+            const closeBackendLoginBtn = document.getElementById('close-backend-login-btn');
+
+            const backendDashboardView = document.getElementById('backend-dashboard-view');
+            const switchToPublicBtn = document.getElementById('switch-to-public-btn');
+            const backendLogoutBtn = document.getElementById('backend-logout-btn');
+
+            // Zustandsvariablen Player
+            let isPlaying = false;
+            let isLoading = false;
+            let lastVolume = 0.8;
+            let currentSongId = null;
+            let currentTrackData = {
+                artist: 'malvo.eu radio',
+                title: 'Verbinde mit Stream...',
+                album: '',
+                cover: ''
+            };
+            let barHeights = [];
+            let peakCaps = [];
+            const BAR_COUNT = 52;
+
+            // Aktuelles Jahr im Footer setzen
+            document.getElementById('current-year').textContent = new Date().getFullYear();
+
+            // Toast-Benachrichtigungs-System
+            function showToast(message, type = 'info') {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                
+                const colors = {
+                    info: 'border-cyan-500/40 bg-[#0d1425]/95 text-cyan-100',
+                    success: 'border-emerald-500/40 bg-[#0d1425]/95 text-emerald-100',
+                    error: 'border-rose-500/40 bg-[#0d1425]/95 text-rose-100'
+                };
+                const icons = {
+                    info: 'fa-circle-info text-cyan-400',
+                    success: 'fa-circle-check text-emerald-400',
+                    error: 'fa-triangle-exclamation text-rose-400'
+                };
+
+                toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border backdrop-blur-xl shadow-2xl text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+                toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHTML(message)}</span>`;
+                
+                container.appendChild(toast);
+                requestAnimationFrame(() => {
+                    toast.classList.remove('translate-y-2', 'opacity-0');
+                });
+
+                setTimeout(() => {
+                    toast.classList.add('translate-y-2', 'opacity-0');
+                    setTimeout(() => toast.remove(), 300);
+                }, 3200);
+            }
+
+            // UI-Zustand des Players aktualisieren (inkl. Vinyl & Glow)
+            function updatePlayerUI() {
+                if (isLoading) {
+                    playIcon.className = 'fa-solid fa-spinner fa-spin text-lg';
+                    playText.textContent = 'Verbinde...';
+                    bufferingOverlay.classList.remove('hidden');
+                    visualizerHint.classList.add('hidden');
+                    if (playRipple) playRipple.classList.add('hidden');
+                } else if (isPlaying) {
+                    playIcon.className = 'fa-solid fa-pause text-lg';
+                    playText.textContent = 'Pause';
+                    bufferingOverlay.classList.add('hidden');
+                    visualizerHint.classList.add('hidden');
+                    coverGlow.classList.remove('opacity-50');
+                    coverGlow.classList.add('opacity-95', 'scale-105');
+                    if (playRipple) playRipple.classList.remove('hidden');
+                    if (vinylDiscWrapper) {
+                        vinylDiscWrapper.classList.remove('vinyl-paused', 'translate-x-2');
+                        vinylDiscWrapper.classList.add('translate-x-10');
+                    }
+                } else {
+                    playIcon.className = 'fa-solid fa-play text-lg';
+                    playText.textContent = 'Stream starten';
+                    bufferingOverlay.classList.add('hidden');
+                    visualizerHint.classList.remove('hidden');
+                    coverGlow.classList.remove('opacity-95', 'scale-105');
+                    coverGlow.classList.add('opacity-50');
+                    if (playRipple) playRipple.classList.add('hidden');
+                    if (vinylDiscWrapper) {
+                        vinylDiscWrapper.classList.add('vinyl-paused', 'translate-x-2');
+                        vinylDiscWrapper.classList.remove('translate-x-10');
+                    }
+                }
+            }
+
+            // Stream starten / pausieren
+            async function togglePlayback() {
+                if (isPlaying || isLoading) {
+                    audio.pause();
+                    audio.removeAttribute('src');
+                    audio.load();
+                    isPlaying = false;
+                    isLoading = false;
+                    updatePlayerUI();
+                } else {
+                    try {
+                        isLoading = true;
+                        updatePlayerUI();
+                        audio.src = `${STREAM_URL}?nocache=${Date.now()}`;
+                        audio.volume = parseFloat(volumeSlider.value);
+                        await audio.play();
+                        isPlaying = true;
+                        isLoading = false;
+                        updatePlayerUI();
+                    } catch (err) {
+                        console.error('Stream-Wiedergabefehler:', err);
+                        isPlaying = false;
+                        isLoading = false;
+                        updatePlayerUI();
+                        showToast('Stream konnte nicht gestartet werden. Bitte erneut versuchen.', 'error');
+                    }
+                }
+            }
+
+            // Audio-Events überwachen
+            audio.addEventListener('waiting', () => {
+                if (isPlaying) {
+                    isLoading = true;
+                    updatePlayerUI();
+                }
+            });
+
+            audio.addEventListener('playing', () => {
+                isPlaying = true;
+                isLoading = false;
+                updatePlayerUI();
+            });
+
+            audio.addEventListener('error', () => {
+                if (isPlaying || isLoading) {
+                    isPlaying = false;
+                    isLoading = false;
+                    updatePlayerUI();
+                    showToast('Verbindung zum Stream unterbrochen.', 'error');
+                }
+            });
+
+            // Lautstärkeregelung
+            function updateVolume(val) {
+                const numericVal = Math.max(0, Math.min(1, parseFloat(val)));
+                audio.volume = numericVal;
+                volumeSlider.value = numericVal;
+                volumePercent.textContent = `${Math.round(numericVal * 100)}%`;
+
+                if (numericVal === 0) {
+                    volumeIcon.className = 'fa-solid fa-volume-xmark text-rose-400 text-sm';
+                } else if (numericVal < 0.5) {
+                    volumeIcon.className = 'fa-solid fa-volume-low text-cyan-400 text-sm';
+                } else {
+                    volumeIcon.className = 'fa-solid fa-volume-high text-cyan-400 text-sm';
+                }
+            }
+
+            volumeSlider.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (val > 0) lastVolume = val;
+                updateVolume(val);
+            });
+
+            muteBtn.addEventListener('click', () => {
+                if (parseFloat(volumeSlider.value) > 0) {
+                    lastVolume = parseFloat(volumeSlider.value);
+                    updateVolume(0);
+                } else {
+                    updateVolume(lastVolume || 0.8);
+                }
+            });
+
+            playPauseBtn.addEventListener('click', togglePlayback);
+
+            // Stream-URL in Zwischenablage kopieren
+            copyStreamBtn.addEventListener('click', () => {
+                copyTextToClipboard(STREAM_URL, 'Stream-URL in die Zwischenablage kopiert!');
+            });
+
+            // =====================================================================
+            // CANVAS AUDIO SPECTRUM VISUALIZER (MIT PEAK-CAPS)
+            // =====================================================================
+            function resizeCanvas() {
+                const rect = canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            window.addEventListener('resize', resizeCanvas);
+
+            for (let i = 0; i < BAR_COUNT; i++) {
+                barHeights.push(4);
+                peakCaps.push(4);
+            }
+
+            let animTick = 0;
+            function renderVisualizer() {
+                const width = canvas.clientWidth;
+                const height = canvas.clientHeight;
+                ctx.clearRect(0, 0, width, height);
+
+                animTick += 0.085;
+                const gap = 3.5;
+                const barWidth = Math.max(2, (width - gap * (BAR_COUNT - 1)) / BAR_COUNT);
+
+                const gradient = ctx.createLinearGradient(0, height, 0, 0);
+                gradient.addColorStop(0, '#6366f1');
+                gradient.addColorStop(0.55, '#38bdf8');
+                gradient.addColorStop(1, '#22d3ee');
+
+                for (let i = 0; i < BAR_COUNT; i++) {
+                    let targetHeight = 3;
+                    if (isPlaying && !isLoading) {
+                        const centerFactor = 1 - Math.abs((i - BAR_COUNT / 2) / (BAR_COUNT / 2)) * 0.42;
+                        const wave1 = Math.sin(animTick + i * 0.34) * 0.5 + 0.5;
+                        const wave2 = Math.cos(animTick * 1.45 - i * 0.21) * 0.5 + 0.5;
+                        const jitter = Math.random() * 0.24;
+                        targetHeight = Math.max(6, (wave1 * 0.5 + wave2 * 0.3 + jitter) * (height - 10) * centerFactor);
+                    }
+
+                    barHeights[i] += (targetHeight - barHeights[i]) * 0.22;
+
+                    // Peak-Cap Logik
+                    if (barHeights[i] >= peakCaps[i]) {
+                        peakCaps[i] = barHeights[i];
+                    } else {
+                        peakCaps[i] = Math.max(3, peakCaps[i] - 0.65);
+                    }
+
+                    const x = i * (barWidth + gap);
+                    const y = height - barHeights[i];
+                    const radius = Math.min(barWidth / 2, 4);
+
+                    ctx.fillStyle = isPlaying ? gradient : 'rgba(148, 163, 184, 0.14)';
+                    ctx.beginPath();
+                    if (ctx.roundRect) {
+                        ctx.roundRect(x, y, barWidth, barHeights[i], [radius, radius, 0, 0]);
+                    } else {
+                        ctx.rect(x, y, barWidth, barHeights[i]);
+                    }
+                    ctx.fill();
+
+                    // Leuchtender Peak-Cap Punkt oben
+                    if (isPlaying && !isLoading) {
+                        ctx.fillStyle = 'rgba(224, 242, 254, 0.9)';
+                        ctx.fillRect(x, Math.max(0, height - peakCaps[i] - 3), barWidth, 2);
+                    }
+                }
+
+                requestAnimationFrame(renderVisualizer);
+            }
+
+            // =====================================================================
+            // LAUT.FM REST-API METADATEN INTEGRATION
+            // =====================================================================
+            function escapeHTML(str) {
+                if (!str) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            async function fetchStationData() {
+                try {
+                    const res = await fetch(`${API_BASE}`);
+                    if (!res.ok) return;
+                    const data = await res.json();
+
+                    if (typeof data.listener_count === 'number') {
+                        listenerCountEl.textContent = `${data.listener_count} Zuhörer`;
+                        const dashListenersEl = document.getElementById('dash-stat-listeners');
+                        if (dashListenersEl) dashListenersEl.textContent = `${data.listener_count} Zuhörer`;
+                    }
+
+                    if (data.current_playlist) {
+                        scheduleCurrentNameEl.textContent = data.current_playlist.name || '24/7 Auto-DJ';
+                        if (data.current_playlist.description) {
+                            scheduleCurrentDescEl.textContent = data.current_playlist.description;
+                        }
+                        if (data.current_playlist.started_at && data.current_playlist.ends_at) {
+                            const start = new Date(data.current_playlist.started_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+                            const end = new Date(data.current_playlist.ends_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+                            scheduleCurrentTimeEl.textContent = `${start} – ${end}`;
+                        }
+                    }
+
+                    if (data.next_playlist && data.next_playlist.name) {
+                        scheduleNextBoxEl.classList.remove('hidden');
+                        scheduleNextNameEl.textContent = data.next_playlist.name;
+                        if (data.next_playlist.started_at) {
+                            const nextStart = new Date(data.next_playlist.started_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+                            scheduleNextTimeEl.textContent = `ab ${nextStart}`;
+                        }
+                    }
+                } catch (err) {
+                    console.warn('Stationsdaten konnten nicht geladen werden:', err);
+                }
+            }
+
+            async function fetchCurrentSong() {
+                try {
+                    const res = await fetch(`${API_BASE}/current_song`);
+                    if (!res.ok) return;
+                    const song = await res.json();
+
+                    const title = song.title || 'Unbekannter Titel';
+                    const artist = (song.artist && song.artist.name) ? song.artist.name : 'malvo.eu radio';
+                    const album = song.album || '';
+                    const coverUrl = (song.artist && (song.artist.image || song.artist.thumb))
+                        ? (song.artist.image || song.artist.thumb)
+                        : 'https://placehold.co/500x500/0f172a/38bdf8?text=malvo.eu+radio';
+
+                    const songSignature = `${artist}-${title}`;
+                    if (currentSongId !== songSignature) {
+                        const isInitialLoad = (currentSongId === null);
+                        currentSongId = songSignature;
+                        currentTrackData = {
+                            artist,
+                            title,
+                            album,
+                            cover: coverUrl
+                        };
+
+                        songTitleEl.textContent = title;
+                        songArtistEl.textContent = artist;
+                        
+                        const dashTrackEl = document.getElementById('dash-stat-track');
+                        if (dashTrackEl) dashTrackEl.textContent = `${artist} – ${title}`;
+                        
+                        if (album) {
+                            albumNameEl.textContent = album;
+                            songAlbumEl.classList.remove('hidden');
+                        } else {
+                            songAlbumEl.classList.add('hidden');
+                        }
+
+                        currentCoverEl.src = coverUrl;
+                        document.title = `${artist} - ${title} | malvo.eu radio`;
+                        updateBotJsonPreview();
+
+                        if (!isInitialLoad && botConfig.sendTrack) {
+                            sendMalvoBotEvent('malvo.radio.track', {
+                                track: {
+                                    artist,
+                                    title,
+                                    album: album || null,
+                                    cover_url: coverUrl
+                                }
+                            }, true);
+                        }
+                    }
+                } catch (err) {
+                    console.warn('Aktueller Song konnte nicht abgerufen werden:', err);
+                }
+            }
+
+            async function fetchLastSongs() {
+                try {
+                    const res = await fetch(`${API_BASE}/last_songs`);
+                    if (!res.ok) return;
+                    const songs = await res.json();
+
+                    if (!Array.isArray(songs) || songs.length === 0) {
+                        lastSongsListEl.innerHTML = `<p class="text-sm text-slate-400">Keine Historie verfügbar.</p>`;
+                        return;
+                    }
+
+                    const recent = songs.slice(0, 6);
+                    lastSongsListEl.innerHTML = recent.map((item, idx) => {
+                        const title = escapeHTML(item.title || 'Unbekannt');
+                        const artist = escapeHTML((item.artist && item.artist.name) ? item.artist.name : 'Unbekannter Künstler');
+                        const thumb = (item.artist && (item.artist.thumb || item.artist.image))
+                            ? (item.artist.thumb || item.artist.image)
+                            : 'https://placehold.co/120x120/0f172a/38bdf8?text=♪';
+                        
+                        let timeStr = '';
+                        if (item.started_at) {
+                            timeStr = new Date(item.started_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+                        }
+
+                        return `
+                            <div class="group p-3.5 rounded-2xl glass-subcard flex items-center gap-4">
+                                <div class="relative w-12 h-12 rounded-xl overflow-hidden bg-slate-800 shrink-0 border border-white/10">
+                                    <img src="${thumb}" alt="${artist}"
+                                        onerror="this.onerror=null;this.src='https://placehold.co/120x120/0f172a/38bdf8?text=♪';"
+                                        class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300">
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <h4 class="font-display font-bold text-sm sm:text-base text-white truncate group-hover:text-cyan-300 transition-colors">${title}</h4>
+                                    <p class="text-xs sm:text-sm text-slate-400 truncate">${artist}</p>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-white/[0.04] text-slate-400 border border-white/5">
+                                        ${timeStr || `#${idx + 1}`}
+                                    </span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                } catch (err) {
+                    console.warn('Letzte Songs konnten nicht geladen werden:', err);
+                }
+            }
+
+            async function fetchNextArtists() {
+                try {
+                    const res = await fetch(`${API_BASE}/next_artists`);
+                    if (!res.ok) return;
+                    const artists = await res.json();
+
+                    if (!Array.isArray(artists) || artists.length === 0) {
+                        nextArtistsListEl.innerHTML = `
+                            <div class="p-3.5 rounded-2xl glass-subcard text-xs text-slate-400">
+                                Überraschungsmix im Auto-DJ auf malvo.eu radio
+                            </div>`;
+                        return;
+                    }
+
+                    nextArtistsListEl.innerHTML = artists.slice(0, 3).map((item, idx) => {
+                        const name = escapeHTML((item.artist && item.artist.name) ? item.artist.name : 'Unbekannt');
+                        return `
+                            <div class="p-3.5 rounded-2xl glass-subcard flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <span class="w-6 h-6 rounded-lg bg-purple-500/20 border border-purple-400/25 text-purple-300 text-xs font-mono font-bold flex items-center justify-center shrink-0">
+                                        ${idx + 1}
+                                    </span>
+                                    <span class="text-sm font-medium text-slate-200 truncate">${name}</span>
+                                </div>
+                                <i class="fa-solid fa-music text-xs text-slate-500"></i>
+                            </div>
+                        `;
+                    }).join('');
+                } catch (err) {
+                    console.warn('Nächste Künstler konnten nicht geladen werden:', err);
+                }
+            }
+
+            async function refreshAllMetadata(manual = false) {
+                if (manual) refreshIcon.classList.add('fa-spin');
+                await Promise.all([
+                    fetchStationData(),
+                    fetchCurrentSong(),
+                    fetchLastSongs(),
+                    fetchNextArtists()
+                ]);
+                if (manual) {
+                    setTimeout(() => refreshIcon.classList.remove('fa-spin'), 400);
+                    showToast('Stream-Infos aktualisiert', 'success');
+                }
+            }
+
+            refreshApiBtn.addEventListener('click', () => refreshAllMetadata(true));
+
+            // =====================================================================
+            // DIREKTE MALVO.EU BOT INTEGRATION: API-BRIDGE, PAYLOAD & SNIPPETS
+            // =====================================================================
+            function generateMalvoApiToken() {
+                const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+                let randomPart = '';
+                if (window.crypto && window.crypto.getRandomValues) {
+                    const bytes = new Uint8Array(32);
+                    window.crypto.getRandomValues(bytes);
+                    for (let i = 0; i < bytes.length; i++) {
+                        randomPart += chars[bytes[i] % chars.length];
+                    }
+                } else {
+                    for (let i = 0; i < 32; i++) {
+                        randomPart += chars[Math.floor(Math.random() * chars.length)];
+                    }
+                }
+                return `mlv_live_${randomPart}`;
+            }
+
+            function copyTextToClipboard(text, successMsg) {
+                const tempArea = document.createElement('textarea');
+                tempArea.value = text;
+                tempArea.style.position = 'fixed';
+                tempArea.style.opacity = '0';
+                document.body.appendChild(tempArea);
+                tempArea.select();
+                try {
+                    document.execCommand('copy');
+                    showToast(successMsg, 'success');
+                } catch (err) {
+                    showToast('Kopieren fehlgeschlagen.', 'error');
+                }
+                document.body.removeChild(tempArea);
+            }
+
+            function buildMalvoBotStatusPayload(eventName = 'malvo.radio.status', extraData = {}) {
+                const openWishesCount = wishesList.filter(w => !w.played).length;
+
+                return {
+                    event: eventName,
+                    timestamp: new Date().toISOString(),
+                    source: 'malvo.eu radio',
+                    stream_url: STREAM_URL,
+                    on_air: Boolean(studioState.isLive),
+                    moderator: studioState.modName || 'Auto-DJ',
+                    show: studioState.showTitle || '24/7 Auto-DJ & Hits',
+                    ticker: studioState.announcement || '',
+                    current_song: {
+                        artist: currentTrackData.artist,
+                        title: currentTrackData.title,
+                        album: currentTrackData.album || null,
+                        cover_url: currentTrackData.cover || null
+                    },
+                    wishes_count: openWishesCount,
+                    ...extraData
+                };
+            }
+
+            function updateBotJsonPreview() {
+                const jsonPreviewEl = document.getElementById('be-bot-json-preview');
+                if (!jsonPreviewEl) return;
+                jsonPreviewEl.textContent = JSON.stringify(buildMalvoBotStatusPayload('malvo.radio.sync'), null, 2);
+            }
+
+            function updateBotConnectionBadge() {
+                const botBadge = document.getElementById('bot-connection-badge');
+                if (!botBadge) return;
+                if (botConfig.lastStatus === 'connected') {
+                    botBadge.textContent = 'Verbunden';
+                    botBadge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold';
+                } else {
+                    botBadge.textContent = 'Server-Verbindung';
+                    botBadge.className = 'px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold';
+                }
+            }
+
+            function renderBotCodeSnippet() {
+                const snippetEl = document.getElementById('be-bot-code-snippet');
+                const tabNode = document.getElementById('tab-snippet-node');
+                const tabPython = document.getElementById('tab-snippet-python');
+                if (!snippetEl) return;
+
+
+                if (activeSnippetLang === 'node') {
+                    tabNode.className = 'px-3 py-1 rounded-lg bg-indigo-500 text-white text-xs font-semibold transition-colors cursor-pointer';
+                    tabPython.className = 'px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-colors cursor-pointer';
+                    snippetEl.textContent = `// malvo.eu Bot Backend (Node.js / Express)
+const express = require('express');
+const app = express();
+app.use(express.json());
+
+const MALVO_API_TOKEN = process.env.MALVO_API_TOKEN;
+
+app.post('/api/malvo-radio', (req, res) => {
+  const authHeader = req.headers.authorization || '';
+  if (authHeader !== \`Bearer \${MALVO_API_TOKEN}\`) {
+    return res.status(401).json({ error: 'Ungültiger malvo.eu API-Token' });
+  }
+
+  const { event, moderator, show, current_song, wish } = req.body;
+  console.log(\`[malvo.eu Bot] Event empfangen: \${event}\`, req.body);
+
+  if (event === 'malvo.radio.onair') {
+    // Moderator-Status im malvo.eu Bot aktualisieren
+  } else if (event === 'malvo.radio.wish') {
+    // Neuen Hörerwunsch von wish.sender verarbeiten
+  } else if (event === 'malvo.radio.track') {
+    // Aktuellen Track (current_song.artist - current_song.title) setzen
+  }
+
+  res.json({ ok: true, received_event: event });
+});
+
+app.listen(3000, () => console.log('malvo.eu Bot API läuft auf Port 3000'));`;
+                } else {
+                    tabPython.className = 'px-3 py-1 rounded-lg bg-indigo-500 text-white text-xs font-semibold transition-colors cursor-pointer';
+                    tabNode.className = 'px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold transition-colors cursor-pointer';
+                    snippetEl.textContent = `# malvo.eu Bot Backend (Python / Flask)
+import os
+from flask import Flask, request, jsonify
+
+app = Flask(__name__)
+MALVO_API_TOKEN = os.environ.get("MALVO_API_TOKEN")
+
+@app.post("/api/malvo-radio")
+def malvo_radio_webhook():
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header != f"Bearer {MALVO_API_TOKEN}":
+        return jsonify({"error": "Ungültiger malvo.eu API-Token"}), 401
+
+    payload = request.get_json(silent=True) or {}
+    event = payload.get("event")
+    print(f"[malvo.eu Bot] Event empfangen: {event}", payload)
+
+    if event == "malvo.radio.onair":
+        # Live-Status & Moderator im malvo.eu Bot aktualisieren
+        pass
+    elif event == "malvo.radio.wish":
+        # Neuen Hörerwunsch aus payload.get("wish") verarbeiten
+        pass
+    elif event == "malvo.radio.track":
+        # Aktuellen Song aus payload.get("current_song") setzen
+        pass
+
+    return jsonify({"ok": True, "received_event": event})
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=3000)`;
+                }
+            }
+
+            async function ensureCsrfToken() {
+                if (csrfToken) return csrfToken;
+                const response = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+                if (!response.ok) throw new Error('CSRF-Token konnte nicht geladen werden.');
+                const data = await response.json();
+                csrfToken = data.csrf_token;
+                return csrfToken;
+            }
+
+            async function sendMalvoBotEvent(eventName, extraData = {}, silent = false) {
+                try {
+                    const token = await ensureCsrfToken();
+                    const payload = buildMalvoBotStatusPayload(eventName, extraData);
+                    const response = await fetch('/api/mod/bot/event', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    botConfig.lastStatus = 'connected';
+                    updateBotConnectionBadge();
+                    if (!silent) showToast(`Event „${eventName}“ wurde vom MALVO-Server bestätigt.`, 'success');
+                    return true;
+                } catch (err) {
+                    console.warn('MALVO-Serververbindung fehlgeschlagen:', err);
+                    botConfig.lastStatus = 'ready';
+                    updateBotConnectionBadge();
+                    if (!silent) showToast('Bot-Verbindung fehlgeschlagen. Server-Konfiguration prüfen.', 'error');
+                    return false;
+                }
+            }
+
+            // =====================================================================
+            // RADIO BACKEND LOGIK: LOGIN, STUDIO-STEUERUNG, WUNSCHBOX & SENDEPLAN
+            // =====================================================================
+            function saveBackendState() {
+                localStorage.setItem(STORAGE_KEY_STUDIO, JSON.stringify(studioState));
+                localStorage.setItem(STORAGE_KEY_WISHES, JSON.stringify(wishesList));
+                localStorage.setItem(STORAGE_KEY_SCHEDULE, JSON.stringify(customSchedule));
+                localStorage.setItem(STORAGE_KEY_BOT, JSON.stringify(botConfig));
+                applyStudioStateToPublicUI();
+                updateBotJsonPreview();
+                if (!backendDashboardView.classList.contains('hidden')) {
+                    renderBackendDashboard();
+                }
+            }
+
+            function applyStudioStateToPublicUI() {
+                const banner = document.getElementById('live-studio-banner');
+                const bannerModInfo = document.getElementById('banner-mod-info');
+                const bannerAnnouncement = document.getElementById('banner-announcement');
+
+                if (studioState.isLive) {
+                    banner.classList.remove('hidden');
+                    bannerModInfo.textContent = `${studioState.modName || 'Moderator'} – ${studioState.showTitle || 'Live Show'}`;
+                    if (studioState.announcement && studioState.announcement.trim()) {
+                        bannerAnnouncement.textContent = studioState.announcement;
+                        bannerAnnouncement.classList.remove('hidden');
+                    } else {
+                        bannerAnnouncement.classList.add('hidden');
+                    }
+                } else {
+                    banner.classList.add('hidden');
+                }
+
+                // Wunschbox Status auf öffentlicher Seite
+                const wishBadge = document.getElementById('wunschbox-public-badge');
+                const wishForm = document.getElementById('public-wish-form');
+                const wishClosedNotice = document.getElementById('wunschbox-closed-notice');
+
+                if (studioState.wishboxOpen) {
+                    wishBadge.textContent = 'Geöffnet';
+                    wishBadge.className = 'text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold';
+                    wishForm.classList.remove('hidden');
+                    wishClosedNotice.classList.add('hidden');
+                } else {
+                    wishBadge.textContent = 'Geschlossen';
+                    wishBadge.className = 'text-[11px] px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold';
+                    wishForm.classList.add('hidden');
+                    wishClosedNotice.classList.remove('hidden');
+                }
+
+                // Eigene Sendeplan-Einträge auf öffentlicher Seite rendern
+                const customSchedPublicEl = document.getElementById('custom-schedule-public-list');
+                if (customSchedule.length === 0) {
+                    customSchedPublicEl.innerHTML = '';
+                } else {
+                    customSchedPublicEl.innerHTML = customSchedule.map(item => `
+                        <div class="p-3.5 rounded-2xl glass-subcard flex items-start justify-between gap-3">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">${escapeHTML(item.day)}</span>
+                                <h4 class="font-display font-bold text-slate-100 mt-0.5">${escapeHTML(item.title)}</h4>
+                            </div>
+                            <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-400/20 shrink-0">
+                                ${escapeHTML(item.time)}
+                            </span>
+                        </div>
+                    `).join('');
+                }
+            }
+
+            function showPublicView() {
+                backendLoginView.classList.add('hidden');
+                backendDashboardView.classList.add('hidden');
+                publicHeader.classList.remove('hidden');
+                publicRadioView.classList.remove('hidden');
+                publicFooter.classList.remove('hidden');
+                resizeCanvas();
+            }
+
+            async function showBackendView() {
+                try {
+                    const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                    const data = response.ok ? await response.json() : { authenticated: false };
+                    if (data.authenticated) {
+                        publicHeader.classList.add('hidden');
+                        publicRadioView.classList.add('hidden');
+                        publicFooter.classList.add('hidden');
+                        backendLoginView.classList.add('hidden');
+                        backendDashboardView.classList.remove('hidden');
+                        document.getElementById('logged-in-user-label').textContent = data.username || 'Moderator';
+                        renderBackendDashboard();
+                    } else {
+                        loginErrorBox.classList.add('hidden');
+                        backendLoginView.classList.remove('hidden');
+                        setTimeout(() => backendUsernameInput.focus(), 50);
+                        await ensureCsrfToken();
+                    }
+                } catch (err) {
+                    showToast('Der sichere Login-Server ist nicht erreichbar.', 'error');
+                    loginErrorBox.classList.remove('hidden');
+                }
+            }
+
+            // Navigation Events
+            openBackendBtn.addEventListener('click', showBackendView);
+            closeBackendLoginBtn.addEventListener('click', () => {
+                backendLoginView.classList.add('hidden');
+            });
+            switchToPublicBtn.addEventListener('click', showPublicView);
+
+            backendLogoutBtn.addEventListener('click', async () => {
+                try {
+                    const token = await ensureCsrfToken();
+                    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': token } });
+                } finally {
+                    csrfToken = '';
+                    showPublicView();
+                    showToast('Erfolgreich aus dem Radio Backend ausgeloggt.', 'info');
+                }
+            });
+
+            // Passwort Auge-Icon Umschalter
+            togglePasswordBtn.addEventListener('click', () => {
+                const isPassword = backendPasswordInput.type === 'password';
+                backendPasswordInput.type = isPassword ? 'text' : 'password';
+                passwordEyeIcon.className = isPassword ? 'fa-solid fa-eye-slash text-[15px] text-cyan-400' : 'fa-solid fa-eye text-[15px]';
+            });
+
+            // Login wird ausschließlich serverseitig geprüft; keine Zugangsdaten im JavaScript.
+            backendLoginForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const user = backendUsernameInput.value.trim();
+                const pass = backendPasswordInput.value;
+                try {
+                    const token = await ensureCsrfToken();
+                    const response = await fetch('/api/auth/login', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+                        body: JSON.stringify({ username: user, password: pass })
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(data.error || 'Login fehlgeschlagen.');
+                    csrfToken = data.csrf_token || '';
+                    document.getElementById('logged-in-user-label').textContent = data.username || user;
+                    loginErrorBox.classList.add('hidden');
+                    backendPasswordInput.value = '';
+                    await showBackendView();
+                    showToast('Willkommen im malvo.eu radio Backend!', 'success');
+                } catch (err) {
+                    loginErrorBox.classList.remove('hidden');
+                }
+            });
+
+            // Hörer-Wunschbox Formular auf der Hauptseite
+            document.getElementById('public-wish-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!studioState.wishboxOpen) return;
+
+                const sender = document.getElementById('wish-sender').value.trim();
+                const song = document.getElementById('wish-song').value.trim();
+                const message = document.getElementById('wish-message').value.trim();
+
+                if (!sender || !message) return;
+
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+                wishesList.unshift({
+                    id: Date.now(),
+                    sender,
+                    song,
+                    message,
+                    time: timeStr,
+                    played: false
+                });
+
+                e.target.reset();
+                saveBackendState();
+                showToast('Dein Gruß / Musikwunsch wurde ins Studio gesendet!', 'success');
+
+                if (botConfig.sendWishes) {
+                    sendMalvoBotEvent('malvo.radio.wish', {
+                        wish: {
+                            sender,
+                            song: song || null,
+                            message,
+                            time: timeStr
+                        }
+                    }, true);
+                }
+            });
+
+            // Backend Dashboard Rendern & Controls verknüpfen
+            function renderBackendDashboard() {
+                document.getElementById('be-mod-name').value = studioState.modName || '';
+                document.getElementById('be-show-title').value = studioState.showTitle || '';
+                document.getElementById('be-announcement').value = studioState.announcement || '';
+                document.getElementById('be-onair-toggle').checked = !!studioState.isLive;
+                document.getElementById('be-wishbox-open-toggle').checked = !!studioState.wishboxOpen;
+
+                document.getElementById('be-bot-toggle-onair').checked = Boolean(botConfig.sendOnAir);
+                document.getElementById('be-bot-toggle-wishes').checked = Boolean(botConfig.sendWishes);
+                document.getElementById('be-bot-toggle-track').checked = Boolean(botConfig.sendTrack);
+
+                updateBotConnectionBadge();
+                updateBotJsonPreview();
+                renderBotCodeSnippet();
+
+                // Quick-Stats aktualisieren
+                const statOnAir = document.getElementById('dash-stat-onair');
+                if (studioState.isLive) {
+                    statOnAir.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping"></span> <span class="text-rose-400">LIVE: ${escapeHTML(studioState.modName)}</span>`;
+                } else {
+                    statOnAir.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span> <span>Auto-DJ aktiv</span>`;
+                }
+
+                const openWishesCount = wishesList.filter(w => !w.played).length;
+                document.getElementById('dash-stat-wishes').textContent = `${openWishesCount} offen (${wishesList.length} gesamt)`;
+                document.getElementById('dash-stat-listeners').textContent = listenerCountEl.textContent;
+
+                // Wunschbox-Liste im Backend rendern
+                const beWishesListEl = document.getElementById('be-wishes-list');
+                if (wishesList.length === 0) {
+                    beWishesListEl.innerHTML = `
+                        <div class="p-8 rounded-2xl bg-[#0a0f1d] border border-white/5 text-center text-sm text-slate-400">
+                            Noch keine Musikwünsche oder Grüße eingegangen.
+                        </div>`;
+                } else {
+                    beWishesListEl.innerHTML = wishesList.map(wish => `
+                        <div class="p-4 rounded-2xl border transition-all ${wish.played ? 'bg-[#0a0f1d]/50 border-white/5 opacity-60' : 'bg-[#0a0f1d] border-indigo-400/25'}">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="space-y-1 min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-display font-bold text-sm text-white">${escapeHTML(wish.sender)}</span>
+                                        <span class="text-[11px] font-mono text-slate-400">${escapeHTML(wish.time)} Uhr</span>
+                                        ${wish.played ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">Erledigt</span>' : '<span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[10px] font-semibold">Neu</span>'}
+                                    </div>
+                                    ${wish.song ? `<div class="text-xs font-semibold text-cyan-400"><i class="fa-solid fa-music mr-1.5"></i>${escapeHTML(wish.song)}</div>` : ''}
+                                    <p class="text-xs sm:text-sm text-slate-300 break-words">${escapeHTML(wish.message)}</p>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" data-wish-toggle="${wish.id}" title="${wish.played ? 'Als offen markieren' : 'Als gespielt / gelesen abhaken'}"
+                                        class="w-8 h-8 rounded-lg ${wish.played ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'} flex items-center justify-center transition-colors cursor-pointer">
+                                        <i class="fa-solid fa-check text-xs"></i>
+                                    </button>
+                                    <button type="button" data-wish-delete="${wish.id}" title="Eintrag löschen"
+                                        class="w-8 h-8 rounded-lg bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 flex items-center justify-center transition-colors cursor-pointer">
+                                        <i class="fa-solid fa-trash text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+
+                // Sendeplan-Liste im Backend rendern
+                const beSchedListEl = document.getElementById('be-schedule-list');
+                beSchedListEl.innerHTML = customSchedule.map(item => `
+                    <div class="p-3 rounded-xl bg-[#0a0f1d] border border-white/5 flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                            <span class="text-cyan-400 font-mono font-semibold">${escapeHTML(item.day)} (${escapeHTML(item.time)})</span>
+                            <div class="text-white font-medium truncate">${escapeHTML(item.title)}</div>
+                        </div>
+                        <button type="button" data-sched-delete="${item.id}" title="Sendung löschen"
+                            class="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 flex items-center justify-center shrink-0 cursor-pointer">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                `).join('');
+            }
+
+            // Studio-Status speichern
+            document.getElementById('be-save-studio-btn').addEventListener('click', () => {
+                const wasLive = Boolean(studioState.isLive);
+                const prevShowTitle = studioState.showTitle;
+                const prevModName = studioState.modName;
+                const prevAnnouncement = studioState.announcement;
+
+                studioState.modName = document.getElementById('be-mod-name').value.trim() || 'Moderator';
+                studioState.showTitle = document.getElementById('be-show-title').value.trim() || 'Live Show';
+                studioState.announcement = document.getElementById('be-announcement').value.trim();
+                studioState.isLive = document.getElementById('be-onair-toggle').checked;
+                saveBackendState();
+                showToast(studioState.isLive ? 'Du bist jetzt LIVE auf malvo.eu radio!' : 'Studio-Status gespeichert (Auto-DJ aktiv).', 'success');
+
+                const statusChanged = (wasLive !== studioState.isLive) ||
+                    (studioState.isLive && (prevShowTitle !== studioState.showTitle || prevModName !== studioState.modName || prevAnnouncement !== studioState.announcement));
+
+                if (statusChanged && botConfig.sendOnAir) {
+                    sendMalvoBotEvent('malvo.radio.onair', {
+                        studio_event: studioState.isLive ? 'went_live' : 'went_offline'
+                    }, true);
+                }
+            });
+
+            // =====================================================================
+            // MALVO.EU BOT EVENT-LISTENER (Speichern, Token, Ping-Test, Snippets)
+            // =====================================================================
+            document.getElementById('be-bot-save-btn')?.addEventListener('click', () => {
+                botConfig.sendOnAir = document.getElementById('be-bot-toggle-onair').checked;
+                botConfig.sendWishes = document.getElementById('be-bot-toggle-wishes').checked;
+                botConfig.sendTrack = document.getElementById('be-bot-toggle-track').checked;
+                saveBackendState();
+                showToast('Event-Schalter gespeichert. Server-Geheimnisse bleiben geschützt.', 'success');
+            });
+
+            document.getElementById('be-bot-toggle-onair').addEventListener('change', (e) => {
+                botConfig.sendOnAir = e.target.checked;
+                saveBackendState();
+            });
+
+            document.getElementById('be-bot-toggle-wishes').addEventListener('change', (e) => {
+                botConfig.sendWishes = e.target.checked;
+                saveBackendState();
+            });
+
+            document.getElementById('be-bot-toggle-track').addEventListener('change', (e) => {
+                botConfig.sendTrack = e.target.checked;
+                saveBackendState();
+            });
+
+            document.getElementById('be-bot-test-btn').addEventListener('click', async () => {
+                await sendMalvoBotEvent('malvo.radio.ping', {
+                    ping_message: 'Verbindungstest vom malvo.eu radio Backend'
+                }, false);
+            });
+
+            document.getElementById('be-copy-json-btn').addEventListener('click', () => {
+                const jsonText = JSON.stringify(buildMalvoBotStatusPayload('malvo.radio.sync'), null, 2);
+                copyTextToClipboard(jsonText, 'malvo.eu JSON-Payload in die Zwischenablage kopiert!');
+            });
+
+            document.getElementById('tab-snippet-node').addEventListener('click', () => {
+                activeSnippetLang = 'node';
+                renderBotCodeSnippet();
+            });
+
+            document.getElementById('tab-snippet-python').addEventListener('click', () => {
+                activeSnippetLang = 'python';
+                renderBotCodeSnippet();
+            });
+
+            document.getElementById('be-copy-snippet-btn').addEventListener('click', () => {
+                const codeText = document.getElementById('be-bot-code-snippet').textContent;
+                copyTextToClipboard(codeText, `${activeSnippetLang === 'node' ? 'Node.js / Express' : 'Python / Flask'} Empfänger-Code kopiert!`);
+            });
+
+            // Wunschbox Open/Close Schalter
+            document.getElementById('be-wishbox-open-toggle').addEventListener('change', (e) => {
+                studioState.wishboxOpen = e.target.checked;
+                saveBackendState();
+                showToast(studioState.wishboxOpen ? 'Wunschbox für Hörer geöffnet.' : 'Wunschbox geschlossen.', 'info');
+            });
+
+            // Sendeplan Eintrag hinzufügen
+            document.getElementById('be-schedule-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const day = document.getElementById('be-sched-day').value.trim();
+                const time = document.getElementById('be-sched-time').value.trim();
+                const title = document.getElementById('be-sched-title').value.trim();
+                if (!day || !time || !title) return;
+
+                customSchedule.push({
+                    id: Date.now(),
+                    day,
+                    time,
+                    title
+                });
+                e.target.reset();
+                saveBackendState();
+                showToast('Sendung zum Sendeplan hinzugefügt.', 'success');
+            });
+
+            // Event Delegation für Wunschbox & Sendeplan Aktionen im Backend
+            document.getElementById('backend-dashboard-view').addEventListener('click', (e) => {
+                const toggleBtn = e.target.closest('[data-wish-toggle]');
+                if (toggleBtn) {
+                    const id = Number(toggleBtn.getAttribute('data-wish-toggle'));
+                    const wish = wishesList.find(w => w.id === id);
+                    if (wish) {
+                        wish.played = !wish.played;
+                        saveBackendState();
+                    }
+                    return;
+                }
+
+                const deleteWishBtn = e.target.closest('[data-wish-delete]');
+                if (deleteWishBtn) {
+                    const id = Number(deleteWishBtn.getAttribute('data-wish-delete'));
+                    wishesList = wishesList.filter(w => w.id !== id);
+                    saveBackendState();
+                    showToast('Eintrag gelöscht.', 'info');
+                    return;
+                }
+
+                const deleteSchedBtn = e.target.closest('[data-sched-delete]');
+                if (deleteSchedBtn) {
+                    const id = Number(deleteSchedBtn.getAttribute('data-sched-delete'));
+                    customSchedule = customSchedule.filter(s => s.id !== id);
+                    saveBackendState();
+                    showToast('Sendung entfernt.', 'info');
+                }
+            });
+
+            // Initialisierung nach dem Laden der Seite
+            window.onload = function () {
+                resizeCanvas();
+                renderVisualizer();
+                applyStudioStateToPublicUI();
+                refreshAllMetadata(false);
+
+                setInterval(() => {
+                    fetchCurrentSong();
+                    fetchLastSongs();
+                    fetchNextArtists();
+                }, 15000);
+
+                setInterval(fetchStationData, 60000);
+            };
+        })();
+    </script>
+</body>
+</html>
