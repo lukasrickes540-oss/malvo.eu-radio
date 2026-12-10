@@ -16,11 +16,19 @@ from flask import Flask, jsonify, request, send_from_directory, session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 
+# =========================================================
+# MALVO.EU RADIO - CONFIGURATION
+# =========================================================
+
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "")
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
+SECRET_KEY = os.environ.get("SECRET_KEY", "00b83b33956e12e7870b28eae380bc08a76e86e879e516b41a8baf8fdb58ab70")
+DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://ethiodeploy:ff67e773c19353c2b822522eadea2a41763b22eb6e5b8f85@cmxi3reru1v9z01o1bys9npgb-addon-mysql:3306/ethiodeploy")
+
+# ADMIN ZUGANGSDATEN
+ADMIN_USERNAME = "dj lukas"
+ADMIN_PASSWORD = "lukas"
 
 if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY fehlt in den Env Vars.")
@@ -45,6 +53,10 @@ app.config.update(
 password_hasher = PasswordHasher()
 limiter = Limiter(get_remote_address, app=app, default_limits=[])
 
+
+# =========================================================
+# MYSQL DATABASE
+# =========================================================
 
 def mysql_settings():
     url = DATABASE_URL.replace("mysql+pymysql://", "mysql://", 1)
@@ -81,6 +93,10 @@ def db():
         conn.close()
 
 
+# =========================================================
+# DATABASE INITIALIZATION + ADMIN
+# =========================================================
+
 def init_db():
     with db() as conn:
         with conn.cursor() as cur:
@@ -92,38 +108,33 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
 
-            # Erstellt den Admin nur, wenn er noch nicht existiert.
-            admin_password = os.environ.get("MALVO_ADMIN_PASSWORD", "")
-            admin_username = os.environ.get(
-                "MALVO_ADMIN_USERNAME", "admin"
-            ).strip()
+            admin_hash = password_hasher.hash(ADMIN_PASSWORD)
 
-            if admin_password:
-                if len(admin_password) < 14:
-                    raise RuntimeError(
-                        "MALVO_ADMIN_PASSWORD muss mindestens 14 Zeichen haben."
-                    )
-                if not admin_username or len(admin_username) > 80:
-                    raise RuntimeError("MALVO_ADMIN_USERNAME ist ungültig.")
+            # Admin automatisch erstellen oder Passwort aktualisieren.
+            cur.execute(
+                """
+                INSERT INTO moderators (username, password_hash)
+                VALUES (%s, %s)
+                ON DUPLICATE KEY UPDATE
+                password_hash = VALUES(password_hash)
+                """,
+                (ADMIN_USERNAME, admin_hash),
+            )
 
-                admin_hash = password_hasher.hash(admin_password)
-
-                cur.execute(
-                    """
-                    INSERT IGNORE INTO moderators
-                    (username, password_hash)
-                    VALUES (%s, %s)
-                    """,
-                    (admin_username, admin_hash),
-                )
+    app.logger.info("MALVO RADIO Admin wurde eingerichtet.")
 
 
 init_db()
 
 
+# =========================================================
+# CSRF SECURITY
+# =========================================================
+
 def csrf_valid():
     sent = request.headers.get("X-CSRF-Token", "")
     expected = session.get("csrf_token", "")
+
     return bool(
         sent and expected and secrets.compare_digest(sent, expected)
     )
@@ -138,6 +149,10 @@ def csrf_required(fn):
     return wrapped
 
 
+# =========================================================
+# MODERATOR AUTHENTICATION
+# =========================================================
+
 def moderator_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
@@ -147,10 +162,18 @@ def moderator_required(fn):
     return wrapped
 
 
+# =========================================================
+# WEBSITE
+# =========================================================
+
 @app.get("/")
 def index():
     return send_from_directory(BASE_DIR, "index.html")
 
+
+# =========================================================
+# HEALTH CHECK
+# =========================================================
 
 @app.get("/health")
 def health():
@@ -159,24 +182,45 @@ def health():
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
                 cur.fetchone()
-        return jsonify(ok=True, service="MALVO Radio Backend", database="online")
+
+        return jsonify(
+            ok=True,
+            service="MALVO Radio Backend",
+            database="online"
+        )
+
     except Exception:
         app.logger.exception("MySQL health check failed")
-        return jsonify(ok=False, service="MALVO Radio Backend", database="offline"), 503
 
+        return jsonify(
+            ok=False,
+            service="MALVO Radio Backend",
+            database="offline"
+        ), 503
+
+
+# =========================================================
+# AUTH API
+# =========================================================
 
 @app.get("/api/auth/csrf")
 def get_csrf():
     if not session.get("csrf_token"):
         session["csrf_token"] = secrets.token_urlsafe(32)
+
     session.permanent = True
+
     return jsonify(csrf_token=session["csrf_token"])
 
 
 @app.get("/api/auth/me")
 def who_am_i():
     username = session.get("moderator")
-    return jsonify(authenticated=bool(username), username=username)
+
+    return jsonify(
+        authenticated=bool(username),
+        username=username
+    )
 
 
 @app.post("/api/auth/login")
@@ -184,6 +228,7 @@ def who_am_i():
 @csrf_required
 def login():
     data = request.get_json(silent=True) or {}
+
     username = str(data.get("username", "")).strip()[:80]
     password = data.get("password", "")
 
@@ -193,23 +238,34 @@ def login():
         or not password
         or len(password) > 1024
     ):
-        return jsonify(error="Benutzername oder Passwort falsch."), 401
+        return jsonify(
+            error="Benutzername oder Passwort falsch."
+        ), 401
 
     with db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT password_hash FROM moderators WHERE username = %s",
+                """
+                SELECT password_hash
+                FROM moderators
+                WHERE username = %s
+                """,
                 (username,),
             )
             row = cur.fetchone()
 
     if not row:
-        return jsonify(error="Benutzername oder Passwort falsch."), 401
+        return jsonify(
+            error="Benutzername oder Passwort falsch."
+        ), 401
 
     try:
         password_hasher.verify(row["password_hash"], password)
+
     except (VerifyMismatchError, VerificationError):
-        return jsonify(error="Benutzername oder Passwort falsch."), 401
+        return jsonify(
+            error="Benutzername oder Passwort falsch."
+        ), 401
 
     session.clear()
     session["moderator"] = username
@@ -230,6 +286,10 @@ def logout():
     return jsonify(ok=True)
 
 
+# =========================================================
+# MALVO RADIO BOT EVENTS
+# =========================================================
+
 @app.post("/api/mod/bot/event")
 @moderator_required
 @csrf_required
@@ -249,11 +309,17 @@ def relay_bot_event():
     }
 
     event = payload.get("event")
+
     if event not in allowed_events:
         return jsonify(error="Dieses Event ist nicht erlaubt."), 400
 
-    webhook_url = os.environ.get("MALVO_BOT_WEBHOOK_URL", "").strip()
-    bot_token = os.environ.get("MALVO_BOT_TOKEN", "").strip()
+    webhook_url = os.environ.get(
+        "MALVO_BOT_WEBHOOK_URL", ""
+    ).strip()
+
+    bot_token = os.environ.get(
+        "MALVO_BOT_TOKEN", ""
+    ).strip()
 
     if not webhook_url or not bot_token:
         return jsonify(
@@ -279,20 +345,35 @@ def relay_bot_event():
             timeout=(3.05, 8),
         )
         response.raise_for_status()
+
     except requests.RequestException:
-        app.logger.warning("Bot-Webhook nicht erreichbar: %s", event)
+        app.logger.warning(
+            "Bot-Webhook nicht erreichbar: %s", event
+        )
+
         return jsonify(
             error="Der konfigurierte Bot-Webhook ist nicht erreichbar."
         ), 502
 
-    return jsonify(ok=True, forwarded_event=event)
+    return jsonify(
+        ok=True,
+        forwarded_event=event
+    )
 
+
+# =========================================================
+# SECURITY HEADERS
+# =========================================================
 
 @app.after_request
 def security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    response.headers["Referrer-Policy"] = (
+        "strict-origin-when-cross-origin"
+    )
+
     response.headers["Permissions-Policy"] = (
         "camera=(), microphone=(), geolocation=()"
     )
@@ -305,36 +386,9 @@ def security_headers(response):
     return response
 
 
-@app.cli.command("create-admin")
-def create_admin():
-    """Create or replace a moderator account manually."""
-    import getpass
-
-    username = input("Admin-Benutzername: ").strip()
-    password = getpass.getpass("Neues Passwort (mindestens 14 Zeichen): ")
-    confirm = getpass.getpass("Passwort wiederholen: ")
-
-    if not username or len(username) > 80:
-        raise SystemExit("Ungültiger Benutzername.")
-
-    if len(password) < 14 or password != confirm:
-        raise SystemExit("Passwort zu kurz oder Eingaben stimmen nicht überein.")
-
-    hashed = password_hasher.hash(password)
-
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO moderators (username, password_hash)
-                VALUES (%s, %s)
-                ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)
-                """,
-                (username, hashed),
-            )
-
-    print(f"Admin '{username}' wurde gespeichert.")
-
+# =========================================================
+# START
+# =========================================================
 
 if __name__ == "__main__":
     app.run(
