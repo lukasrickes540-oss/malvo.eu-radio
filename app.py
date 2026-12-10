@@ -1,10 +1,13 @@
+
 import os
 import secrets
-import sqlite3
+from contextlib import contextmanager
 from datetime import timedelta
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlsplit, unquote
 
+import pymysql
 import requests
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
@@ -12,50 +15,107 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, request, send_from_directory, session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from flask_session import Session
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY fehlt in den Env Vars.")
+
+if not DATABASE_URL:
+    raise RuntimeError("DATABASE_URL fehlt. MySQL-Addon verbinden.")
+
 app = Flask(__name__, static_folder=None)
+
 app.config.update(
-    SECRET_KEY=os.environ.get("SECRET_KEY", ""),
-    SESSION_TYPE="filesystem",
-    SESSION_FILE_DIR=os.environ.get("SESSION_FILE_DIR", str(BASE_DIR / "instance" / "sessions")),
-    SESSION_PERMANENT=True,
+    SECRET_KEY=SECRET_KEY,
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
-    SESSION_USE_SIGNER=True,
     SESSION_COOKIE_NAME="malvo_radio_session",
     SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "false").lower() == "true",
+    SESSION_COOKIE_SECURE=os.environ.get(
+        "SESSION_COOKIE_SECURE", "true"
+    ).lower() == "true",
     SESSION_COOKIE_SAMESITE="Lax",
     MAX_CONTENT_LENGTH=16 * 1024,
-    DATABASE=os.environ.get("DATABASE_PATH", str(BASE_DIR / "instance" / "malvo.sqlite3")),
 )
-if not app.config["SECRET_KEY"]:
-    raise RuntimeError("SECRET_KEY fehlt. Bitte zuerst .env anhand .env.example anlegen.")
 
-Path(app.config["SESSION_FILE_DIR"]).mkdir(parents=True, exist_ok=True)
-Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
-Session(app)
+password_hasher = PasswordHasher()
 limiter = Limiter(get_remote_address, app=app, default_limits=[])
-password_hasher = PasswordHasher()  # Argon2id mit sicheren Bibliotheks-Defaults
 
 
+def mysql_settings():
+    url = DATABASE_URL.replace("mysql+pymysql://", "mysql://", 1)
+    parsed = urlsplit(url)
+
+    if parsed.scheme not in ("mysql", "mariadb"):
+        raise RuntimeError("DATABASE_URL muss eine MySQL-Verbindung sein.")
+
+    return {
+        "host": parsed.hostname or "localhost",
+        "port": parsed.port or 3306,
+        "user": unquote(parsed.username or ""),
+        "password": unquote(parsed.password or ""),
+        "database": unquote(parsed.path.lstrip("/")),
+        "charset": "utf8mb4",
+        "cursorclass": pymysql.cursors.DictCursor,
+        "connect_timeout": 10,
+        "read_timeout": 15,
+        "write_timeout": 15,
+        "autocommit": False,
+    }
+
+
+@contextmanager
 def db():
-    conn = sqlite3.connect(app.config["DATABASE"])
-    conn.row_factory = sqlite3.Row
-    return conn
+    conn = pymysql.connect(**mysql_settings())
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
     with db() as conn:
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("""CREATE TABLE IF NOT EXISTS moderators (
-            username TEXT PRIMARY KEY,
-            password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )""")
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS moderators (
+                    username VARCHAR(80) PRIMARY KEY,
+                    password_hash VARCHAR(255) NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+
+            # Erstellt den Admin nur, wenn er noch nicht existiert.
+            admin_password = os.environ.get("MALVO_ADMIN_PASSWORD", "")
+            admin_username = os.environ.get(
+                "MALVO_ADMIN_USERNAME", "admin"
+            ).strip()
+
+            if admin_password:
+                if len(admin_password) < 14:
+                    raise RuntimeError(
+                        "MALVO_ADMIN_PASSWORD muss mindestens 14 Zeichen haben."
+                    )
+                if not admin_username or len(admin_username) > 80:
+                    raise RuntimeError("MALVO_ADMIN_USERNAME ist ungültig.")
+
+                admin_hash = password_hasher.hash(admin_password)
+
+                cur.execute(
+                    """
+                    INSERT IGNORE INTO moderators
+                    (username, password_hash)
+                    VALUES (%s, %s)
+                    """,
+                    (admin_username, admin_hash),
+                )
 
 
 init_db()
@@ -64,7 +124,9 @@ init_db()
 def csrf_valid():
     sent = request.headers.get("X-CSRF-Token", "")
     expected = session.get("csrf_token", "")
-    return bool(sent and expected and secrets.compare_digest(sent, expected))
+    return bool(
+        sent and expected and secrets.compare_digest(sent, expected)
+    )
 
 
 def csrf_required(fn):
@@ -79,8 +141,7 @@ def csrf_required(fn):
 def moderator_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-        username = session.get("moderator")
-        if not username:
+        if not session.get("moderator"):
             return jsonify(error="Nicht angemeldet."), 401
         return fn(*args, **kwargs)
     return wrapped
@@ -93,7 +154,15 @@ def index():
 
 @app.get("/health")
 def health():
-    return jsonify(ok=True, service="MALVO Radio Backend")
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+        return jsonify(ok=True, service="MALVO Radio Backend", database="online")
+    except Exception:
+        app.logger.exception("MySQL health check failed")
+        return jsonify(ok=False, service="MALVO Radio Backend", database="offline"), 503
 
 
 @app.get("/api/auth/csrf")
@@ -117,17 +186,24 @@ def login():
     data = request.get_json(silent=True) or {}
     username = str(data.get("username", "")).strip()[:80]
     password = data.get("password", "")
-    if not username or not isinstance(password, str) or not password or len(password) > 1024:
+
+    if (
+        not username
+        or not isinstance(password, str)
+        or not password
+        or len(password) > 1024
+    ):
         return jsonify(error="Benutzername oder Passwort falsch."), 401
 
     with db() as conn:
-        row = conn.execute("SELECT password_hash FROM moderators WHERE username = ?", (username,)).fetchone()
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT password_hash FROM moderators WHERE username = %s",
+                (username,),
+            )
+            row = cur.fetchone()
+
     if not row:
-        # Vergleichsarbeit auch bei unbekanntem Benutzer durchführen.
-        try:
-            password_hasher.verify(password_hasher.hash("dummy-password"), password)
-        except Exception:
-            pass
         return jsonify(error="Benutzername oder Passwort falsch."), 401
 
     try:
@@ -135,11 +211,16 @@ def login():
     except (VerifyMismatchError, VerificationError):
         return jsonify(error="Benutzername oder Passwort falsch."), 401
 
-    session.clear()  # verhindert Session-Fixation
+    session.clear()
     session["moderator"] = username
     session["csrf_token"] = secrets.token_urlsafe(32)
     session.permanent = True
-    return jsonify(ok=True, username=username, csrf_token=session["csrf_token"])
+
+    return jsonify(
+        ok=True,
+        username=username,
+        csrf_token=session["csrf_token"],
+    )
 
 
 @app.post("/api/auth/logout")
@@ -155,6 +236,7 @@ def logout():
 @limiter.limit("30 per minute")
 def relay_bot_event():
     payload = request.get_json(silent=True)
+
     if not isinstance(payload, dict):
         return jsonify(error="Ungültiger JSON-Inhalt."), 400
 
@@ -165,28 +247,43 @@ def relay_bot_event():
         "malvo.radio.track",
         "malvo.radio.sync",
     }
+
     event = payload.get("event")
     if event not in allowed_events:
         return jsonify(error="Dieses Event ist nicht erlaubt."), 400
 
     webhook_url = os.environ.get("MALVO_BOT_WEBHOOK_URL", "").strip()
     bot_token = os.environ.get("MALVO_BOT_TOKEN", "").strip()
+
     if not webhook_url or not bot_token:
-        return jsonify(error="Bot-Webhook ist auf dem Server noch nicht konfiguriert."), 503
-    if not webhook_url.startswith("https://") and os.environ.get("APP_ENV") == "production":
-        return jsonify(error="In Produktion ist ausschließlich HTTPS für den Bot-Webhook erlaubt."), 500
+        return jsonify(
+            error="Bot-Webhook ist noch nicht konfiguriert."
+        ), 503
+
+    if (
+        os.environ.get("APP_ENV") == "production"
+        and not webhook_url.startswith("https://")
+    ):
+        return jsonify(
+            error="In Produktion ist ausschließlich HTTPS erlaubt."
+        ), 500
 
     try:
         response = requests.post(
             webhook_url,
             json=payload,
-            headers={"Authorization": f"Bearer {bot_token}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {bot_token}",
+                "Content-Type": "application/json",
+            },
             timeout=(3.05, 8),
         )
         response.raise_for_status()
     except requests.RequestException:
-        app.logger.warning("Bot-Webhook konnte nicht erreicht werden (Event: %s)", event)
-        return jsonify(error="Der konfigurierte Bot-Webhook ist nicht erreichbar."), 502
+        app.logger.warning("Bot-Webhook nicht erreichbar: %s", event)
+        return jsonify(
+            error="Der konfigurierte Bot-Webhook ist nicht erreichbar."
+        ), 502
 
     return jsonify(ok=True, forwarded_event=event)
 
@@ -196,32 +293,52 @@ def security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = (
+        "camera=(), microphone=(), geolocation=()"
+    )
+
     if os.environ.get("APP_ENV") == "production":
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=31536000; includeSubDomains"
+        )
+
     return response
 
 
 @app.cli.command("create-admin")
 def create_admin():
-    """Create or replace a moderator login. Password is entered interactively."""
+    """Create or replace a moderator account manually."""
     import getpass
-    username = input("Moderator-Benutzername: ").strip()
+
+    username = input("Admin-Benutzername: ").strip()
     password = getpass.getpass("Neues Passwort (mindestens 14 Zeichen): ")
     confirm = getpass.getpass("Passwort wiederholen: ")
+
     if not username or len(username) > 80:
         raise SystemExit("Ungültiger Benutzername.")
+
     if len(password) < 14 or password != confirm:
         raise SystemExit("Passwort zu kurz oder Eingaben stimmen nicht überein.")
+
     hashed = password_hasher.hash(password)
+
     with db() as conn:
-        conn.execute(
-            "INSERT INTO moderators(username, password_hash) VALUES(?, ?) "
-            "ON CONFLICT(username) DO UPDATE SET password_hash=excluded.password_hash",
-            (username, hashed),
-        )
-    print(f"Moderator '{username}' wurde gespeichert.")
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO moderators (username, password_hash)
+                VALUES (%s, %s)
+                ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)
+                """,
+                (username, hashed),
+            )
+
+    print(f"Admin '{username}' wurde gespeichert.")
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5000")), debug=False)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "5000")),
+        debug=False,
+    )
