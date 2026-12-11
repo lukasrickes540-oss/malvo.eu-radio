@@ -25,15 +25,15 @@ from flask_limiter.util import get_remote_address
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "00b83b33956e12e7870b28eae380bc08a76e86e879e516b41a8baf8fdb58ab70").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://ethiodeploy:ff67e773c19353c2b822522eadea2a41763b22eb6e5b8f85@cmxi3reru1v9z01o1bys9npgb-addon-mysql:3306/ethiodeploy").strip()
 
 ADMIN_USERNAME = os.environ.get(
     "MALVO_ADMIN_USERNAME", "dj lukas"
 ).strip()
 
 ADMIN_PASSWORD = os.environ.get(
-    "MALVO_ADMIN_PASSWORD", ""
+    "MALVO_ADMIN_PASSWORD", "lukas"
 )
 
 if not SECRET_KEY:
