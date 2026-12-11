@@ -33,7 +33,7 @@ ADMIN_USERNAME = os.environ.get(
 ).strip()
 
 ADMIN_PASSWORD = os.environ.get(
-    "MALVO_ADMIN_PASSWORD", "lukas"
+    "MALVO_ADMIN_PASSWORD", "lukas2008!!!!!"
 )
 
 if not SECRET_KEY:
