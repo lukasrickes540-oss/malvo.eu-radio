@@ -179,6 +179,19 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             cur.execute("""
+                CREATE TABLE IF NOT EXISTS radio_wishes (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    song_title VARCHAR(180) NOT NULL,
+                    artist VARCHAR(180) NOT NULL DEFAULT '',
+                    requester VARCHAR(100) NOT NULL DEFAULT 'Anonym',
+                    message VARCHAR(500) NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'new',
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_wish_status (status),
+                    INDEX idx_wish_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
                 CREATE TABLE IF NOT EXISTS api_keys (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     label VARCHAR(100) NOT NULL,
@@ -343,7 +356,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 <section id="app" class="hidden">
 <nav>
 <button class="tab active" data-tab="dashboard">Übersicht</button><button class="tab" data-tab="users">Benutzer</button>
-<button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="tickets">Support</button>
+<button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="wishes">Wünsche & Bot</button><button class="tab" data-tab="tickets">Support</button>
 <button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
 <button class="tab" data-tab="security">Sicherheit</button><button class="tab" data-tab="backup">Backups</button>
 </nav>
@@ -353,6 +366,10 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 </div>
 <div id="users" class="page hidden"><div class="panel"><h2>Benutzerverwaltung</h2><div class="row"><div><label>Benutzername</label><input id="newUser"></div><div><label>Passwort (mind. 14 Zeichen)</label><input id="newPass" type="password"></div></div><button class="primary" onclick="createUser()">Moderator erstellen</button><div id="userList"></div></div></div>
 <div id="radio" class="page hidden"><div class="panel"><h2>Radio-Verwaltung</h2><label>Sendername</label><input id="radioName"><label>Stream-URL</label><input id="streamUrl"><label>Beschreibung</label><input id="radioDesc"><button class="primary" onclick="saveRadio()">Speichern</button><p class="muted" id="radioStatus"></p></div></div>
+<div id="wishes" class="page hidden">
+<div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
+<div class="panel"><h2>🤖 MALVO-Bot verbinden</h2><p class="muted">Trage hier dein Bot-Token ein. Es wird geschützt als Hash gespeichert und später nicht wieder angezeigt. Verwende dasselbe Token in der Bot-Konfiguration.</p><label>Bot-Token</label><input id="botTokenInput" type="password" autocomplete="new-password" placeholder="Neues Bot-Token eintragen"><button class="primary" onclick="saveBotToken()">Token speichern</button><p id="botTokenState" class="muted"></p></div>
+</div>
 <div id="tickets" class="page hidden"><div class="panel"><h2>Support-System</h2><div id="ticketList"></div></div></div>
 <div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
 <div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
@@ -368,7 +385,7 @@ async function login(){try{await token();await api('/api/auth/login',{method:'PO
 async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
-async function loadAll(){await Promise.allSettled([stats(),users(),radio(),tickets(),website(),keys(),audit()])}
+async function loadAll(){await Promise.allSettled([stats(),users(),radio(),wishes(),botTokenStatus(),tickets(),website(),keys(),audit()])}
 async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sTickets.textContent=d.open_tickets;sEvents.textContent=d.events_24h;sBot.textContent=d.bot_last_seen||'Noch kein Ping';activity.innerHTML=(d.recent||[]).map(x=>`<p>${x.created_at} – ${x.actor}: ${x.action}</p>`).join('')||'Keine Aktivitäten'}
 async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.role}</td><td>${u.created_at||''}</td><td>${u.role==='admin'?'Admin':'<button class="danger" onclick="delUser('+JSON.stringify(u.username)+')">Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -376,6 +393,11 @@ async function createUser(){try{await api('/api/admin/users',{method:'POST',body
 async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
 async function radio(){let d=await api('/api/admin/radio');radioName.value=d.radio_name;streamUrl.value=d.stream_url;radioDesc.value=d.radio_description;radioStatus.textContent='Bot: '+(d.bot_last_seen||'nicht verbunden')}
 async function saveRadio(){try{await api('/api/admin/radio',{method:'POST',body:JSON.stringify({radio_name:radioName.value,stream_url:streamUrl.value,radio_description:radioDesc.value})});note('Radio-Einstellungen gespeichert')}catch(e){note(e.message)}}
+async function wishes(){let d=await api('/api/admin/wishes');wishList.innerHTML=d.wishes.map(w=>`<div class="panel"><b>#${w.id} – ${esc(w.song_title)}</b><p>${esc(w.artist||'Interpret unbekannt')} · Wunsch von ${esc(w.requester)}</p><p>${esc(w.message||'')}</p><small>${w.created_at} · Status: ${esc(w.status)}</small><p><button onclick="updateWish(${w.id},'done')">Erledigt</button> <button onclick="updateWish(${w.id},'new')">Wieder öffnen</button> <button class="danger" onclick="deleteWish(${w.id})">Löschen</button></p></div>`).join('')||'Noch keine Hörerwünsche eingegangen.'}
+async function updateWish(id,status){try{await api('/api/admin/wishes/'+id,{method:'PATCH',body:JSON.stringify({status})});await wishes()}catch(e){note(e.message)}}
+async function deleteWish(id){if(!confirm('Diesen Wunsch wirklich löschen?'))return;try{await api('/api/admin/wishes/'+id,{method:'DELETE'});await wishes()}catch(e){note(e.message)}}
+async function botTokenStatus(){try{let d=await api('/api/admin/bot-token');botTokenState.textContent=d.configured?'Ein Bot-Token ist gespeichert.':'Noch kein Bot-Token gespeichert.'}catch(e){botTokenState.textContent=e.message}}
+async function saveBotToken(){try{let value=botTokenInput.value.trim();if(value.length<24)throw Error('Das Token muss mindestens 24 Zeichen haben.');await api('/api/admin/bot-token',{method:'POST',body:JSON.stringify({token:value})});botTokenInput.value='';await botTokenStatus();note('Bot-Token sicher gespeichert. Trage denselben Wert in deinem Bot als MALVO_BOT_TOKEN ein.')}catch(e){note(e.message)}}
 async function tickets(){let d=await api('/api/admin/tickets');ticketList.innerHTML=d.tickets.map(t=>`<div class="panel"><b>#${t.id} – ${esc(t.subject)}</b><p>${esc(t.message)}</p><small>${esc(t.created_by)} · ${t.created_at} · ${t.status}</small><p>${t.staff_reply?esc(t.staff_reply):''}</p><textarea id="reply${t.id}" placeholder="Antwort / Notiz"></textarea><select id="status${t.id}"><option ${t.status==='open'?'selected':''}>open</option><option ${t.status==='in_progress'?'selected':''}>in_progress</option><option ${t.status==='closed'?'selected':''}>closed</option></select><button onclick="updateTicket(${t.id})">Aktualisieren</button></div>`).join('')||'Keine Tickets'}
 async function updateTicket(id){try{await api('/api/admin/tickets/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('status'+id).value,staff_reply:document.getElementById('reply'+id).value})});await tickets();note('Ticket aktualisiert')}catch(e){note(e.message)}}
 async function website(){let d=await api('/api/admin/website');maintenance.value=d.maintenance_mode;maintenanceMessage.value=d.maintenance_message;announcement.value=d.announcement}
@@ -628,9 +650,15 @@ def admin_save_radio():
 @app.post("/api/bot/heartbeat")
 @limiter.limit("60 per minute")
 def bot_heartbeat():
-    expected = os.environ.get("MALVO_BOT_TOKEN", "").strip()
     supplied = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-    if not expected or not supplied or not secrets.compare_digest(expected, supplied):
+    stored_hash = setting_get("site_settings", "bot_token_hash", "")
+    env_token = os.environ.get("MALVO_BOT_TOKEN", "").strip()
+    valid = False
+    if supplied and stored_hash:
+        valid = secrets.compare_digest(hashlib.sha256(supplied.encode("utf-8")).hexdigest(), stored_hash)
+    elif supplied and env_token:
+        valid = secrets.compare_digest(env_token, supplied)
+    if not valid:
         return jsonify(error="Nicht autorisiert."), 401
     data = json_body()
     detail = str(data.get("status", "online"))[:500]
@@ -671,6 +699,91 @@ def relay_bot_event():
                         (event, str(payload.get("detail", ""))[:500]))
     audit(current_user(), "bot_event", event)
     return jsonify(ok=True, forwarded_event=event)
+
+
+# =========================================================
+# HÖRERWÜNSCHE & BOT TOKEN
+# =========================================================
+
+@app.post("/api/radio/wishes")
+@limiter.limit("5 per hour")
+def submit_radio_wish():
+    data = json_body()
+    title = str(data.get("song_title", data.get("title", ""))).strip()[:180]
+    artist = str(data.get("artist", "")).strip()[:180]
+    requester = str(data.get("requester", data.get("name", "Anonym"))).strip()[:100] or "Anonym"
+    message = str(data.get("message", "")).strip()[:500]
+    if len(title) < 2:
+        return jsonify(error="Bitte einen Songtitel angeben."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO radio_wishes (song_title,artist,requester,message) VALUES (%s,%s,%s,%s)",
+                        (title, artist, requester, message))
+            wish_id = cur.lastrowid
+    return jsonify(ok=True, wish_id=wish_id), 201
+
+
+@app.get("/api/admin/wishes")
+@admin_required
+def admin_list_wishes():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,song_title,artist,requester,message,status,created_at FROM radio_wishes ORDER BY created_at DESC LIMIT 500")
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+    return jsonify(wishes=rows)
+
+
+@app.patch("/api/admin/wishes/<int:wish_id>")
+@admin_required
+@csrf_required
+def admin_update_wish(wish_id):
+    status = str(json_body().get("status", "new"))
+    if status not in ("new", "done"):
+        return jsonify(error="Ungültiger Wunschstatus."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE radio_wishes SET status=%s WHERE id=%s", (status, wish_id))
+            changed = cur.rowcount
+    if not changed:
+        return jsonify(error="Wunsch nicht gefunden."), 404
+    audit(current_user(), "radio_wish_updated", f"Wunsch #{wish_id}: {status}")
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/wishes/<int:wish_id>")
+@admin_required
+@csrf_required
+def admin_delete_wish(wish_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM radio_wishes WHERE id=%s", (wish_id,))
+            changed = cur.rowcount
+    if not changed:
+        return jsonify(error="Wunsch nicht gefunden."), 404
+    audit(current_user(), "radio_wish_deleted", f"Wunsch #{wish_id}")
+    return jsonify(ok=True)
+
+
+@app.get("/api/admin/bot-token")
+@admin_required
+def admin_bot_token_status():
+    return jsonify(configured=bool(setting_get("site_settings", "bot_token_hash", "")))
+
+
+@app.post("/api/admin/bot-token")
+@admin_required
+@csrf_required
+@limiter.limit("5 per hour")
+def admin_save_bot_token():
+    token_value = str(json_body().get("token", "")).strip()
+    if len(token_value) < 24 or len(token_value) > 512:
+        return jsonify(error="Das Bot-Token muss zwischen 24 und 512 Zeichen haben."), 400
+    token_hash = hashlib.sha256(token_value.encode("utf-8")).hexdigest()
+    setting_set("site_settings", "bot_token_hash", token_hash)
+    audit(current_user(), "bot_token_rotated", "Bot-Token wurde aktualisiert")
+    return jsonify(ok=True)
 
 
 # =========================================================
@@ -869,7 +982,7 @@ def admin_audit():
 @admin_required
 def admin_backup():
     tables = ["moderators", "radio_settings", "site_settings", "support_tickets",
-              "api_keys", "radio_events", "audit_logs"]
+              "radio_wishes", "api_keys", "radio_events", "audit_logs"]
     export = {"created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
     with db() as conn:
         with conn.cursor() as cur:
