@@ -1,19 +1,24 @@
+import io
+import json
 import os
 import secrets
+import hashlib
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
+from zipfile import ZipFile, ZIP_DEFLATED
 
 import pymysql
 import requests
-
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
-
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, send_from_directory, session
+from flask import (
+    Flask, jsonify, request, send_from_directory, session,
+    render_template_string, send_file
+)
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 
@@ -25,76 +30,50 @@ from flask_limiter.util import get_remote_address
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "00b83b33956e12e7870b28eae380bc08a76e86e879e516b41a8baf8fdb58ab70").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://ethiodeploy:ff67e773c19353c2b822522eadea2a41763b22eb6e5b8f85@cmxi3reru1v9z01o1bys9npgb-addon-mysql:3306/ethiodeploy").strip()
-
-ADMIN_USERNAME = os.environ.get(
-    "MALVO_ADMIN_USERNAME", "dj lukas"
-).strip()
-
-ADMIN_PASSWORD = os.environ.get(
-    "MALVO_ADMIN_PASSWORD", "lukas2008!!!!!"
-)
+# Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
+APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY fehlt in den Env Vars.")
-
+    raise RuntimeError("SECRET_KEY fehlt in den EthioDeploy Env Vars.")
+if len(SECRET_KEY) < 32:
+    raise RuntimeError("SECRET_KEY muss mindestens 32 Zeichen haben.")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL fehlt. MySQL-Addon verbinden.")
-
 if not ADMIN_USERNAME or not ADMIN_PASSWORD:
-    raise RuntimeError("Admin-Zugangsdaten fehlen in den Env Vars.")
-
+    raise RuntimeError("MALVO_ADMIN_USERNAME oder MALVO_ADMIN_PASSWORD fehlt.")
 if len(ADMIN_PASSWORD) < 14:
-    raise RuntimeError(
-        "MALVO_ADMIN_PASSWORD muss mindestens 14 Zeichen haben."
-    )
-
+    raise RuntimeError("MALVO_ADMIN_PASSWORD muss mindestens 14 Zeichen haben.")
 
 app = Flask(__name__, static_folder=None)
-
 app.config.update(
     SECRET_KEY=SECRET_KEY,
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     SESSION_COOKIE_NAME="malvo_radio_session",
     SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SECURE=os.environ.get(
-        "SESSION_COOKIE_SECURE", "true"
-    ).lower() == "true",
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true",
     SESSION_COOKIE_SAMESITE="Lax",
-    MAX_CONTENT_LENGTH=16 * 1024,
+    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
 )
 
 password_hasher = PasswordHasher()
-
-limiter = Limiter(
-    get_remote_address,
-    app=app,
-    default_limits=[],
-)
+limiter = Limiter(get_remote_address, app=app, default_limits=[])
 
 
 # =========================================================
-# MYSQL DATABASE
+# MYSQL
 # =========================================================
 
 def mysql_settings():
-    url = DATABASE_URL.replace(
-        "mysql+pymysql://", "mysql://", 1
-    )
-
+    url = DATABASE_URL.replace("mysql+pymysql://", "mysql://", 1)
     parsed = urlsplit(url)
-
     if parsed.scheme not in ("mysql", "mariadb"):
-        raise RuntimeError(
-            "DATABASE_URL muss eine MySQL-Verbindung sein."
-        )
-
-    if not parsed.hostname or not parsed.username:
-        raise RuntimeError(
-            "DATABASE_URL enthält keine gültigen Verbindungsdaten."
-        )
-
+        raise RuntimeError("DATABASE_URL muss eine MySQL-Verbindung sein.")
+    if not parsed.hostname or not parsed.username or not parsed.path.strip("/"):
+        raise RuntimeError("DATABASE_URL enthält keine vollständigen Verbindungsdaten.")
     return {
         "host": parsed.hostname,
         "port": parsed.port or 3306,
@@ -104,8 +83,8 @@ def mysql_settings():
         "charset": "utf8mb4",
         "cursorclass": pymysql.cursors.DictCursor,
         "connect_timeout": 10,
-        "read_timeout": 15,
-        "write_timeout": 15,
+        "read_timeout": 20,
+        "write_timeout": 20,
         "autocommit": False,
     }
 
@@ -113,49 +92,152 @@ def mysql_settings():
 @contextmanager
 def db():
     conn = pymysql.connect(**mysql_settings())
-
     try:
         yield conn
         conn.commit()
-
     except Exception:
         conn.rollback()
         raise
-
     finally:
         conn.close()
 
 
-# =========================================================
-# DATABASE INITIALIZATION
-# =========================================================
+def table_columns(cur, table):
+    cur.execute(f"SHOW COLUMNS FROM `{table}`")
+    return {row["Field"] for row in cur.fetchall()}
+
+
+def ensure_column(cur, table, column, definition):
+    if column not in table_columns(cur, table):
+        cur.execute(f"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}")
+
+
+def now_iso(value=None):
+    if value is None:
+        value = datetime.now(timezone.utc)
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=value.tzinfo or timezone.utc).isoformat()
+    return str(value)
+
+
+def audit(actor, action, details=""):
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO audit_logs (actor, action, details, ip_address) VALUES (%s,%s,%s,%s)",
+                    (str(actor or "system")[:80], action[:100], str(details)[:1000],
+                     request.headers.get("X-Forwarded-For", request.remote_addr or "")[:100])
+                )
+    except Exception:
+        app.logger.exception("Audit-Log konnte nicht geschrieben werden.")
+
 
 def init_db():
     admin_hash = password_hasher.hash(ADMIN_PASSWORD)
-
     with db() as conn:
         with conn.cursor() as cur:
-
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS moderators (
                     username VARCHAR(80) PRIMARY KEY,
                     password_hash VARCHAR(255) NOT NULL,
-                    created_at TIMESTAMP NOT NULL
-                        DEFAULT CURRENT_TIMESTAMP
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
+            ensure_column(cur, "moderators", "role", "VARCHAR(20) NOT NULL DEFAULT 'moderator'")
 
-            # Admin nur erstellen, wenn er noch nicht existiert.
-            # Das Passwort wird bei Neustarts NICHT zurückgesetzt.
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS radio_settings (
+                    setting_key VARCHAR(80) PRIMARY KEY,
+                    setting_value TEXT NOT NULL,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                        ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS site_settings (
+                    setting_key VARCHAR(80) PRIMARY KEY,
+                    setting_value TEXT NOT NULL,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                        ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS support_tickets (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    subject VARCHAR(180) NOT NULL,
+                    message TEXT NOT NULL,
+                    created_by VARCHAR(80) NOT NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'open',
+                    priority VARCHAR(20) NOT NULL DEFAULT 'normal',
+                    staff_reply TEXT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                        ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_ticket_status (status),
+                    INDEX idx_ticket_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS api_keys (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    label VARCHAR(100) NOT NULL,
+                    token_hash CHAR(64) NOT NULL UNIQUE,
+                    token_prefix VARCHAR(16) NOT NULL,
+                    created_by VARCHAR(80) NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    revoked_at TIMESTAMP NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS radio_events (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    event_name VARCHAR(80) NOT NULL,
+                    detail VARCHAR(500) NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_radio_event_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    actor VARCHAR(80) NOT NULL,
+                    action VARCHAR(100) NOT NULL,
+                    details VARCHAR(1000) NULL,
+                    ip_address VARCHAR(100) NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_audit_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
             cur.execute(
-                """
-                INSERT IGNORE INTO moderators
-                    (username, password_hash)
-                VALUES (%s, %s)
-                """,
-                (ADMIN_USERNAME, admin_hash),
+                "INSERT IGNORE INTO moderators (username,password_hash,role) VALUES (%s,%s,'admin')",
+                (ADMIN_USERNAME, admin_hash)
             )
+            # Bestehender Admin wird bei jedem Start als Admin markiert,
+            # sein Passwort-Hash wird dabei ausdrücklich NICHT überschrieben.
+            cur.execute("UPDATE moderators SET role='admin' WHERE username=%s", (ADMIN_USERNAME,))
 
+            defaults = {
+                "radio_name": "MALVO.EU RADIO",
+                "stream_url": "https://stream.laut.fm/vexorahost",
+                "radio_description": "Dein Sound. Dein Moment!",
+            }
+            for key, value in defaults.items():
+                cur.execute(
+                    "INSERT IGNORE INTO radio_settings (setting_key,setting_value) VALUES (%s,%s)",
+                    (key, value)
+                )
+            site_defaults = {
+                "maintenance_mode": "false",
+                "maintenance_message": "Wir sind bald wieder für dich da.",
+                "announcement": "",
+                "wishlist_private": "true",
+            }
+            for key, value in site_defaults.items():
+                cur.execute(
+                    "INSERT IGNORE INTO site_settings (setting_key,setting_value) VALUES (%s,%s)",
+                    (key, value)
+                )
     app.logger.info("MALVO RADIO Datenbank ist eingerichtet.")
 
 
@@ -163,483 +245,674 @@ init_db()
 
 
 # =========================================================
-# CSRF SECURITY
+# HELPERS / AUTH / CSRF
 # =========================================================
+
+def setting_get(table, key, default=""):
+    if table not in ("radio_settings", "site_settings"):
+        raise ValueError("Ungültige Settings-Tabelle")
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT setting_value FROM {table} WHERE setting_key=%s", (key,))
+            row = cur.fetchone()
+    return row["setting_value"] if row else default
+
+
+def setting_set(table, key, value):
+    if table not in ("radio_settings", "site_settings"):
+        raise ValueError("Ungültige Settings-Tabelle")
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""INSERT INTO {table} (setting_key,setting_value) VALUES (%s,%s)
+                    ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)""",
+                (key, str(value))
+            )
+
 
 def csrf_valid():
     sent = request.headers.get("X-CSRF-Token", "")
     expected = session.get("csrf_token", "")
-
-    return bool(
-        sent
-        and expected
-        and secrets.compare_digest(sent, expected)
-    )
+    return bool(sent and expected and secrets.compare_digest(sent, expected))
 
 
 def csrf_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-
         if not csrf_valid():
-            return jsonify(
-                error="CSRF-Prüfung fehlgeschlagen."
-            ), 403
-
+            return jsonify(error="CSRF-Prüfung fehlgeschlagen."), 403
         return fn(*args, **kwargs)
-
     return wrapped
 
-
-# =========================================================
-# MODERATOR AUTHENTICATION
-# =========================================================
 
 def moderator_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-
         if not session.get("moderator"):
-            return jsonify(
-                error="Nicht angemeldet."
-            ), 401
-
+            return jsonify(error="Nicht angemeldet."), 401
         return fn(*args, **kwargs)
-
     return wrapped
 
-
-# =========================================================
-# ADMIN AUTHENTICATION
-# =========================================================
 
 def admin_required(fn):
     @wraps(fn)
     @moderator_required
     def wrapped(*args, **kwargs):
-
         if session.get("moderator") != ADMIN_USERNAME:
-            return jsonify(
-                error="Nur der Admin darf diese Funktion nutzen."
-            ), 403
-
+            return jsonify(error="Nur der Admin darf diese Funktion nutzen."), 403
         return fn(*args, **kwargs)
-
     return wrapped
 
 
+def current_user():
+    return session.get("moderator")
+
+
+def json_body():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 # =========================================================
-# WEBSITE
+# EMBEDDED ADMIN DASHBOARD
 # =========================================================
+
+ADMIN_HTML = r"""<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MALVO.EU RADIO – Admin</title>
+<style>
+:root{color-scheme:dark;--bg:#090b16;--panel:#12172a;--line:#27304b;--text:#f4f6ff;--muted:#aab2ca;--accent:#8b7cff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 48%);color:var(--text);font:15px Arial,sans-serif}
+header{padding:22px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:21px;margin:0}small,.muted{color:var(--muted)}main{max-width:1200px;margin:25px auto;padding:0 18px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.tab,button{background:#242b48;color:white;border:1px solid #3b4569;border-radius:9px;padding:10px 14px;cursor:pointer}
+.tab.active,button.primary{background:var(--accent);border-color:var(--accent)}button.danger{background:#6e263b}
+.panel{background:rgba(18,23,42,.95);border:1px solid var(--line);border-radius:14px;padding:18px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stat{font-size:26px;font-weight:bold;margin-top:8px}
+input,textarea,select{width:100%;padding:11px;margin:6px 0 12px;border-radius:8px;border:1px solid var(--line);background:#090e20;color:white}
+textarea{min-height:100px}label{display:block;color:var(--muted);font-size:13px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.hidden{display:none}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+#notice{padding:10px;border-radius:8px;margin:10px 0;background:#202b43;display:none}
+@media(max-width:600px){header{align-items:flex-start;flex-direction:column}td,th{padding:7px;font-size:13px}}
+</style></head><body>
+<header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
+<main><div id="notice"></div>
+<section id="login" class="panel"><h2>Admin-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button class="primary" onclick="login()">Anmelden</button></section>
+<section id="app" class="hidden">
+<nav>
+<button class="tab active" data-tab="dashboard">Übersicht</button><button class="tab" data-tab="users">Benutzer</button>
+<button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="tickets">Support</button>
+<button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
+<button class="tab" data-tab="security">Sicherheit</button><button class="tab" data-tab="backup">Backups</button>
+</nav>
+<div id="dashboard" class="page">
+<div class="grid"><div class="panel">Benutzer<div class="stat" id="sUsers">–</div></div><div class="panel">Support offen<div class="stat" id="sTickets">–</div></div><div class="panel">Bot zuletzt gesehen<div class="stat" id="sBot">–</div></div><div class="panel">Events (24h)<div class="stat" id="sEvents">–</div></div></div>
+<div class="panel"><h3>Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
+</div>
+<div id="users" class="page hidden"><div class="panel"><h2>Benutzerverwaltung</h2><div class="row"><div><label>Benutzername</label><input id="newUser"></div><div><label>Passwort (mind. 14 Zeichen)</label><input id="newPass" type="password"></div></div><button class="primary" onclick="createUser()">Moderator erstellen</button><div id="userList"></div></div></div>
+<div id="radio" class="page hidden"><div class="panel"><h2>Radio-Verwaltung</h2><label>Sendername</label><input id="radioName"><label>Stream-URL</label><input id="streamUrl"><label>Beschreibung</label><input id="radioDesc"><button class="primary" onclick="saveRadio()">Speichern</button><p class="muted" id="radioStatus"></p></div></div>
+<div id="tickets" class="page hidden"><div class="panel"><h2>Support-System</h2><div id="ticketList"></div></div></div>
+<div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
+<div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
+<div id="security" class="page hidden"><div class="panel"><h2>Sicherheit & Protokoll</h2><p class="muted">Passwörter werden mit Argon2 gehasht. Sitzungen sind HTTP-only und CSRF-geschützt.</p><div id="auditList"></div></div></div>
+<div id="backup" class="page hidden"><div class="panel"><h2>Datenbank-Backup</h2><p class="muted">Erstellt einen geschützten JSON-Export der MALVO-Backend-Tabellen. Sicher aufbewahren.</p><button class="primary" onclick="backup()">Backup herunterladen</button></div></div>
+</section></main>
+<script>
+let csrf='';
+async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}
+function note(t){let n=document.getElementById('notice');n.textContent=t;n.style.display='block';setTimeout(()=>n.style.display='none',5000)}
+async function token(){let r=await fetch('/api/auth/csrf');let d=await r.json();csrf=d.csrf_token}
+async function login(){try{await token();await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});password.value='';showApp()}catch(e){note(e.message)}}
+async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
+function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
+async function loadAll(){await Promise.allSettled([stats(),users(),radio(),tickets(),website(),keys(),audit()])}
+async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sTickets.textContent=d.open_tickets;sEvents.textContent=d.events_24h;sBot.textContent=d.bot_last_seen||'Noch kein Ping';activity.innerHTML=(d.recent||[]).map(x=>`<p>${x.created_at} – ${x.actor}: ${x.action}</p>`).join('')||'Keine Aktivitäten'}
+async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.role}</td><td>${u.created_at||''}</td><td>${u.role==='admin'?'Admin':'<button class="danger" onclick="delUser('+JSON.stringify(u.username)+')">Löschen</button>'}</td></tr>`).join('')+'</table>'}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
+async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
+async function radio(){let d=await api('/api/admin/radio');radioName.value=d.radio_name;streamUrl.value=d.stream_url;radioDesc.value=d.radio_description;radioStatus.textContent='Bot: '+(d.bot_last_seen||'nicht verbunden')}
+async function saveRadio(){try{await api('/api/admin/radio',{method:'POST',body:JSON.stringify({radio_name:radioName.value,stream_url:streamUrl.value,radio_description:radioDesc.value})});note('Radio-Einstellungen gespeichert')}catch(e){note(e.message)}}
+async function tickets(){let d=await api('/api/admin/tickets');ticketList.innerHTML=d.tickets.map(t=>`<div class="panel"><b>#${t.id} – ${esc(t.subject)}</b><p>${esc(t.message)}</p><small>${esc(t.created_by)} · ${t.created_at} · ${t.status}</small><p>${t.staff_reply?esc(t.staff_reply):''}</p><textarea id="reply${t.id}" placeholder="Antwort / Notiz"></textarea><select id="status${t.id}"><option ${t.status==='open'?'selected':''}>open</option><option ${t.status==='in_progress'?'selected':''}>in_progress</option><option ${t.status==='closed'?'selected':''}>closed</option></select><button onclick="updateTicket(${t.id})">Aktualisieren</button></div>`).join('')||'Keine Tickets'}
+async function updateTicket(id){try{await api('/api/admin/tickets/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('status'+id).value,staff_reply:document.getElementById('reply'+id).value})});await tickets();note('Ticket aktualisiert')}catch(e){note(e.message)}}
+async function website(){let d=await api('/api/admin/website');maintenance.value=d.maintenance_mode;maintenanceMessage.value=d.maintenance_message;announcement.value=d.announcement}
+async function saveWebsite(){try{await api('/api/admin/website',{method:'POST',body:JSON.stringify({maintenance_mode:maintenance.value,maintenance_message:maintenanceMessage.value,announcement:announcement.value})});note('Website-Einstellungen gespeichert')}catch(e){note(e.message)}}
+async function keys(){let d=await api('/api/admin/api-keys');keyList.innerHTML='<table><tr><th>Name</th><th>Prefix</th><th>Erstellt</th><th></th></tr>'+d.keys.map(k=>`<tr><td>${esc(k.label)}</td><td>${esc(k.token_prefix)}</td><td>${k.created_at}</td><td><button class="danger" onclick="revokeKey(${k.id})">Widerrufen</button></td></tr>`).join('')+'</table>'}
+async function createKey(){try{let d=await api('/api/admin/api-keys',{method:'POST',body:JSON.stringify({label:apiLabel.value})});newToken.textContent='Diesen Schlüssel jetzt sicher kopieren – er wird nur einmal angezeigt: '+d.token;apiLabel.value='';await keys()}catch(e){note(e.message)}}
+async function revokeKey(id){try{await api('/api/admin/api-keys/'+id,{method:'DELETE'});await keys()}catch(e){note(e.message)}}
+async function audit(){let d=await api('/api/admin/audit');auditList.innerHTML=d.logs.map(x=>`<p>${x.created_at} · ${esc(x.actor)} · ${esc(x.action)} · ${esc(x.details||'')}</p>`).join('')||'Keine Einträge'}
+async function backup(){try{let r=await fetch('/api/admin/backup');if(!r.ok){let d=await r.json();throw Error(d.error||'Backup fehlgeschlagen')}let b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='malvo-backup.json';a.click();URL.revokeObjectURL(a.href)}catch(e){note(e.message)}}
+(async()=>{try{await token();let d=await api('/api/auth/me');if(d.authenticated&&d.is_admin)showApp();else if(d.authenticated)note('Dieses Konto hat keinen Admin-Zugriff.')}catch(e){note(e.message)}})();
+</script></body></html>"""
+
+
+@app.get("/admin")
+def admin_dashboard():
+    return render_template_string(ADMIN_HTML)
+
+
+# =========================================================
+# WEBSITE / MAINTENANCE
+# =========================================================
+
+@app.before_request
+def maintenance_gate():
+    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin"):
+        return None
+    if request.path.startswith("/api/admin/") and session.get("moderator") == ADMIN_USERNAME:
+        return None
+    if setting_get("site_settings", "maintenance_mode", "false").lower() == "true":
+        if request.path.startswith("/api/"):
+            return jsonify(error="Wartungsmodus aktiv.", maintenance=True), 503
+        return (
+            "<!doctype html><html lang='de'><meta charset='utf-8'><title>Wartung</title>"
+            "<body style='background:#090b16;color:white;font:18px Arial;text-align:center;padding:12vh 20px'>"
+            "<h1>📻 MALVO.EU RADIO</h1><h2>Wir sind kurz offline.</h2><p>"
+            + setting_get("site_settings", "maintenance_message", "Wir sind bald wieder da.")
+            + "</p></body></html>",
+            503,
+        )
+    return None
+
 
 @app.get("/")
 def index():
     return send_from_directory(BASE_DIR, "index.html")
 
 
-# =========================================================
-# HEALTH CHECK
-# =========================================================
-
 @app.get("/health")
 def health():
-
     try:
         with db() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
                 cur.fetchone()
-
-        return jsonify(
-            ok=True,
-            service="MALVO Radio Backend",
-            database="online",
-        )
-
+        return jsonify(ok=True, service="MALVO Radio Backend", database="online")
     except Exception:
         app.logger.exception("MySQL health check failed")
-
-        return jsonify(
-            ok=False,
-            service="MALVO Radio Backend",
-            database="offline",
-        ), 503
+        return jsonify(ok=False, service="MALVO Radio Backend", database="offline"), 503
 
 
 # =========================================================
-# CSRF TOKEN API
+# AUTH
 # =========================================================
 
 @app.get("/api/auth/csrf")
 def get_csrf():
-
     if not session.get("csrf_token"):
         session["csrf_token"] = secrets.token_urlsafe(32)
-
     session.permanent = True
+    return jsonify(csrf_token=session["csrf_token"])
 
-    return jsonify(
-        csrf_token=session["csrf_token"]
-    )
-
-
-# =========================================================
-# CURRENT USER API
-# =========================================================
 
 @app.get("/api/auth/me")
 def who_am_i():
+    username = current_user()
+    return jsonify(authenticated=bool(username), username=username, is_admin=bool(username == ADMIN_USERNAME))
 
-    username = session.get("moderator")
-
-    return jsonify(
-        authenticated=bool(username),
-        username=username,
-        is_admin=bool(username == ADMIN_USERNAME),
-    )
-
-
-# =========================================================
-# LOGIN
-# =========================================================
 
 @app.post("/api/auth/login")
 @limiter.limit("5 per minute")
 @csrf_required
 def login():
-
-    data = request.get_json(silent=True) or {}
-
-    username = str(
-        data.get("username", "")
-    ).strip()[:80]
-
+    data = json_body()
+    username = str(data.get("username", "")).strip()[:80]
     password = data.get("password", "")
-
-    if (
-        not username
-        or not isinstance(password, str)
-        or not password
-        or len(password) > 1024
-    ):
-        return jsonify(
-            error="Benutzername oder Passwort falsch."
-        ), 401
-
+    if not username or not isinstance(password, str) or not password or len(password) > 1024:
+        return jsonify(error="Benutzername oder Passwort falsch."), 401
     with db() as conn:
         with conn.cursor() as cur:
-
-            cur.execute(
-                """
-                SELECT password_hash
-                FROM moderators
-                WHERE username = %s
-                """,
-                (username,),
-            )
-
+            cur.execute("SELECT password_hash FROM moderators WHERE username=%s", (username,))
             row = cur.fetchone()
-
     if not row:
-        return jsonify(
-            error="Benutzername oder Passwort falsch."
-        ), 401
-
+        return jsonify(error="Benutzername oder Passwort falsch."), 401
     try:
-        password_hasher.verify(
-            row["password_hash"],
-            password,
-        )
-
+        password_hasher.verify(row["password_hash"], password)
     except (VerifyMismatchError, VerificationError):
-        return jsonify(
-            error="Benutzername oder Passwort falsch."
-        ), 401
-
+        return jsonify(error="Benutzername oder Passwort falsch."), 401
     session.clear()
-
     session["moderator"] = username
     session["csrf_token"] = secrets.token_urlsafe(32)
     session.permanent = True
+    audit(username, "login", "Anmeldung erfolgreich")
+    return jsonify(ok=True, username=username, is_admin=(username == ADMIN_USERNAME), csrf_token=session["csrf_token"])
 
-    return jsonify(
-        ok=True,
-        username=username,
-        is_admin=(username == ADMIN_USERNAME),
-        csrf_token=session["csrf_token"],
-    )
-
-
-# =========================================================
-# LOGOUT
-# =========================================================
 
 @app.post("/api/auth/logout")
 @moderator_required
 @csrf_required
 def logout():
-
+    actor = current_user()
     session.clear()
+    audit(actor, "logout", "Abmeldung")
+    return jsonify(ok=True)
 
+
+@app.post("/api/auth/password")
+@moderator_required
+@csrf_required
+@limiter.limit("5 per hour")
+def change_password():
+    data = json_body()
+    old_password = data.get("old_password", "")
+    new_password = data.get("new_password", "")
+    if not isinstance(old_password, str) or not isinstance(new_password, str) or len(new_password) < 14:
+        return jsonify(error="Das neue Passwort muss mindestens 14 Zeichen haben."), 400
+    username = current_user()
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT password_hash FROM moderators WHERE username=%s", (username,))
+            row = cur.fetchone()
+            if not row:
+                return jsonify(error="Benutzer nicht gefunden."), 404
+            try:
+                password_hasher.verify(row["password_hash"], old_password)
+            except (VerifyMismatchError, VerificationError):
+                return jsonify(error="Das bisherige Passwort ist falsch."), 400
+            cur.execute("UPDATE moderators SET password_hash=%s WHERE username=%s",
+                        (password_hasher.hash(new_password), username))
+    audit(username, "password_changed", "Eigenes Passwort geändert")
     return jsonify(ok=True)
 
 
 # =========================================================
-# ADMIN - MODERATOR LIST
+# ADMIN - USERS
 # =========================================================
 
 @app.get("/api/admin/users")
 @admin_required
 def admin_list_users():
-
     with db() as conn:
         with conn.cursor() as cur:
-
-            cur.execute(
-                """
-                SELECT username, created_at
-                FROM moderators
-                ORDER BY created_at DESC
-                """
-            )
-
+            cur.execute("SELECT username,role,created_at FROM moderators ORDER BY created_at DESC")
             users = cur.fetchall()
-
     for user in users:
-        if user["created_at"]:
-            user["created_at"] = user[
-                "created_at"
-            ].isoformat()
+        user["created_at"] = now_iso(user["created_at"])
+    return jsonify(ok=True, users=users, count=len(users))
 
-    return jsonify(
-        ok=True,
-        users=users,
-        count=len(users),
-    )
-
-
-# =========================================================
-# ADMIN - CREATE MODERATOR
-# =========================================================
 
 @app.post("/api/admin/users")
 @admin_required
 @csrf_required
 @limiter.limit("10 per hour")
 def admin_create_user():
-
-    data = request.get_json(silent=True)
-
-    if not isinstance(data, dict):
-        return jsonify(
-            error="Ungültiger JSON-Inhalt."
-        ), 400
-
-    username = str(
-        data.get("username", "")
-    ).strip()
-
+    data = json_body()
+    username = str(data.get("username", "")).strip()
     password = data.get("password", "")
-
-    if not username or len(username) < 3 or len(username) > 80:
-        return jsonify(
-            error="Der Benutzername muss 3 bis 80 Zeichen haben."
-        ), 400
-
+    if len(username) < 3 or len(username) > 80:
+        return jsonify(error="Der Benutzername muss 3 bis 80 Zeichen haben."), 400
     if username == ADMIN_USERNAME:
-        return jsonify(
-            error="Dieser Benutzername ist reserviert."
-        ), 400
-
-    if (
-        not isinstance(password, str)
-        or len(password) < 14
-        or len(password) > 1024
-    ):
-        return jsonify(
-            error="Das Passwort muss mindestens 14 Zeichen haben."
-        ), 400
-
-    password_hash = password_hasher.hash(password)
-
+        return jsonify(error="Dieser Benutzername ist reserviert."), 400
+    if not isinstance(password, str) or len(password) < 14 or len(password) > 1024:
+        return jsonify(error="Das Passwort muss mindestens 14 Zeichen haben."), 400
     try:
         with db() as conn:
             with conn.cursor() as cur:
-
-                cur.execute(
-                    """
-                    INSERT INTO moderators
-                        (username, password_hash)
-                    VALUES (%s, %s)
-                    """,
-                    (username, password_hash),
-                )
-
+                cur.execute("INSERT INTO moderators (username,password_hash,role) VALUES (%s,%s,'moderator')",
+                            (username, password_hasher.hash(password)))
     except pymysql.err.IntegrityError:
-        return jsonify(
-            error="Dieser Benutzername existiert bereits."
-        ), 409
+        return jsonify(error="Dieser Benutzername existiert bereits."), 409
+    audit(current_user(), "user_created", username)
+    return jsonify(ok=True, message="Moderator wurde erstellt.", username=username), 201
 
-    return jsonify(
-        ok=True,
-        message="Moderator wurde erstellt.",
-        username=username,
-    ), 201
-
-
-# =========================================================
-# ADMIN - DELETE MODERATOR
-# =========================================================
 
 @app.delete("/api/admin/users/<username>")
 @admin_required
 @csrf_required
 @limiter.limit("20 per hour")
 def admin_delete_user(username):
-
-    username = str(username).strip()
-
-    if not username:
-        return jsonify(
-            error="Benutzername fehlt."
-        ), 400
-
     if username == ADMIN_USERNAME:
-        return jsonify(
-            error="Der Admin-Account darf nicht gelöscht werden."
-        ), 403
-
+        return jsonify(error="Der Admin-Account darf nicht gelöscht werden."), 403
     with db() as conn:
         with conn.cursor() as cur:
-
-            cur.execute(
-                """
-                DELETE FROM moderators
-                WHERE username = %s
-                """,
-                (username,),
-            )
-
+            cur.execute("DELETE FROM moderators WHERE username=%s", (username.strip(),))
             deleted = cur.rowcount
-
     if not deleted:
-        return jsonify(
-            error="Moderator wurde nicht gefunden."
-        ), 404
-
-    return jsonify(
-        ok=True,
-        message="Moderator wurde gelöscht.",
-        username=username,
-    )
+        return jsonify(error="Moderator wurde nicht gefunden."), 404
+    audit(current_user(), "user_deleted", username)
+    return jsonify(ok=True, username=username)
 
 
 # =========================================================
-# MALVO RADIO BOT EVENTS
+# RADIO / BOT
 # =========================================================
+
+@app.get("/api/radio/status")
+def public_radio_status():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT setting_key,setting_value FROM radio_settings")
+            settings = {r["setting_key"]: r["setting_value"] for r in cur.fetchall()}
+            cur.execute("SELECT created_at FROM radio_events WHERE event_name='bot.heartbeat' ORDER BY id DESC LIMIT 1")
+            row = cur.fetchone()
+    last_seen = now_iso(row["created_at"]) if row else None
+    online = bool(row and (datetime.now() - row["created_at"].replace(tzinfo=None)).total_seconds() < 120)
+    return jsonify(radio_name=settings.get("radio_name", "MALVO.EU RADIO"),
+                   stream_url=settings.get("stream_url", ""), description=settings.get("radio_description", ""),
+                   bot_online=online, bot_last_seen=last_seen)
+
+
+@app.get("/api/admin/radio")
+@admin_required
+def admin_get_radio():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT setting_key,setting_value FROM radio_settings")
+            values = {r["setting_key"]: r["setting_value"] for r in cur.fetchall()}
+            cur.execute("SELECT created_at FROM radio_events WHERE event_name='bot.heartbeat' ORDER BY id DESC LIMIT 1")
+            row = cur.fetchone()
+    values["bot_last_seen"] = now_iso(row["created_at"]) if row else None
+    return jsonify(values)
+
+
+@app.post("/api/admin/radio")
+@admin_required
+@csrf_required
+def admin_save_radio():
+    data = json_body()
+    name = str(data.get("radio_name", "")).strip()[:120]
+    stream = str(data.get("stream_url", "")).strip()[:500]
+    description = str(data.get("radio_description", "")).strip()[:500]
+    parsed = urlsplit(stream)
+    if not name or parsed.scheme not in ("https", "http") or not parsed.netloc:
+        return jsonify(error="Bitte Sendername und eine gültige HTTP(S)-Stream-URL eintragen."), 400
+    for key, value in (("radio_name", name), ("stream_url", stream), ("radio_description", description)):
+        setting_set("radio_settings", key, value)
+    audit(current_user(), "radio_settings_updated", name)
+    return jsonify(ok=True)
+
+
+@app.post("/api/bot/heartbeat")
+@limiter.limit("60 per minute")
+def bot_heartbeat():
+    expected = os.environ.get("MALVO_BOT_TOKEN", "").strip()
+    supplied = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not expected or not supplied or not secrets.compare_digest(expected, supplied):
+        return jsonify(error="Nicht autorisiert."), 401
+    data = json_body()
+    detail = str(data.get("status", "online"))[:500]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO radio_events (event_name,detail) VALUES ('bot.heartbeat',%s)", (detail,))
+    return jsonify(ok=True)
+
 
 @app.post("/api/mod/bot/event")
 @moderator_required
 @csrf_required
 @limiter.limit("30 per minute")
 def relay_bot_event():
-
-    payload = request.get_json(silent=True)
-
-    if not isinstance(payload, dict):
-        return jsonify(
-            error="Ungültiger JSON-Inhalt."
-        ), 400
-
-    allowed_events = {
-        "malvo.radio.ping",
-        "malvo.radio.onair",
-        "malvo.radio.wish",
-        "malvo.radio.track",
-        "malvo.radio.sync",
-    }
-
+    payload = json_body()
+    allowed_events = {"malvo.radio.ping", "malvo.radio.onair", "malvo.radio.wish",
+                      "malvo.radio.track", "malvo.radio.sync"}
     event = payload.get("event")
-
     if event not in allowed_events:
-        return jsonify(
-            error="Dieses Event ist nicht erlaubt."
-        ), 400
-
-    webhook_url = os.environ.get(
-        "MALVO_BOT_WEBHOOK_URL", ""
-    ).strip()
-
-    bot_token = os.environ.get(
-        "MALVO_BOT_TOKEN", ""
-    ).strip()
-
+        return jsonify(error="Dieses Event ist nicht erlaubt."), 400
+    webhook_url = os.environ.get("MALVO_BOT_WEBHOOK_URL", "").strip()
+    bot_token = os.environ.get("MALVO_BOT_TOKEN", "").strip()
     if not webhook_url or not bot_token:
-        return jsonify(
-            error="Bot-Webhook ist noch nicht konfiguriert."
-        ), 503
-
-    if (
-        os.environ.get("APP_ENV") == "production"
-        and not webhook_url.startswith("https://")
-    ):
-        return jsonify(
-            error="In Produktion ist ausschließlich HTTPS erlaubt."
-        ), 500
-
+        return jsonify(error="Bot-Webhook ist noch nicht konfiguriert."), 503
+    if APP_ENV == "production" and not webhook_url.startswith("https://"):
+        return jsonify(error="In Produktion ist ausschließlich HTTPS erlaubt."), 500
     try:
-        response = requests.post(
-            webhook_url,
-            json=payload,
-            headers={
-                "Authorization": f"Bearer {bot_token}",
-                "Content-Type": "application/json",
-            },
-            timeout=(3.05, 8),
-        )
-
+        response = requests.post(webhook_url, json=payload,
+            headers={"Authorization": f"Bearer {bot_token}", "Content-Type": "application/json"},
+            timeout=(3.05, 8))
         response.raise_for_status()
-
     except requests.RequestException:
-        app.logger.warning(
-            "Bot-Webhook nicht erreichbar: %s",
-            event,
-        )
-
-        return jsonify(
-            error="Der konfigurierte Bot-Webhook ist nicht erreichbar."
-        ), 502
-
-    return jsonify(
-        ok=True,
-        forwarded_event=event,
-    )
+        app.logger.warning("Bot-Webhook nicht erreichbar: %s", event)
+        return jsonify(error="Der konfigurierte Bot-Webhook ist nicht erreichbar."), 502
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO radio_events (event_name,detail) VALUES (%s,%s)",
+                        (event, str(payload.get("detail", ""))[:500]))
+    audit(current_user(), "bot_event", event)
+    return jsonify(ok=True, forwarded_event=event)
 
 
 # =========================================================
-# SECURITY HEADERS
+# SUPPORT
+# =========================================================
+
+@app.post("/api/support/tickets")
+@moderator_required
+@csrf_required
+@limiter.limit("10 per hour")
+def create_ticket():
+    data = json_body()
+    subject = str(data.get("subject", "")).strip()[:180]
+    message = str(data.get("message", "")).strip()
+    if len(subject) < 3 or len(message) < 5 or len(message) > 10000:
+        return jsonify(error="Betreff oder Nachricht ist ungültig."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO support_tickets (subject,message,created_by) VALUES (%s,%s,%s)",
+                        (subject, message, current_user()))
+            ticket_id = cur.lastrowid
+    audit(current_user(), "support_ticket_created", f"Ticket #{ticket_id}")
+    return jsonify(ok=True, ticket_id=ticket_id), 201
+
+
+@app.get("/api/support/tickets")
+@moderator_required
+def own_tickets():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,subject,message,status,staff_reply,created_at,updated_at
+                           FROM support_tickets WHERE created_by=%s ORDER BY created_at DESC""",
+                        (current_user(),))
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+        row["updated_at"] = now_iso(row["updated_at"])
+    return jsonify(tickets=rows)
+
+
+@app.get("/api/admin/tickets")
+@admin_required
+def admin_tickets():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 300")
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+        row["updated_at"] = now_iso(row["updated_at"])
+    return jsonify(tickets=rows)
+
+
+@app.patch("/api/admin/tickets/<int:ticket_id>")
+@admin_required
+@csrf_required
+def admin_update_ticket(ticket_id):
+    data = json_body()
+    status = str(data.get("status", "open"))
+    reply = str(data.get("staff_reply", ""))[:10000]
+    if status not in ("open", "in_progress", "closed"):
+        return jsonify(error="Ungültiger Ticket-Status."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE support_tickets SET status=%s,staff_reply=%s WHERE id=%s",
+                        (status, reply, ticket_id))
+            changed = cur.rowcount
+    if not changed:
+        return jsonify(error="Ticket nicht gefunden."), 404
+    audit(current_user(), "support_ticket_updated", f"Ticket #{ticket_id}: {status}")
+    return jsonify(ok=True)
+
+
+# =========================================================
+# WEBSITE SETTINGS / MAINTENANCE
+# =========================================================
+
+@app.get("/api/admin/website")
+@admin_required
+def admin_get_website():
+    keys = ("maintenance_mode", "maintenance_message", "announcement", "wishlist_private")
+    return jsonify({key: setting_get("site_settings", key, "") for key in keys})
+
+
+@app.post("/api/admin/website")
+@admin_required
+@csrf_required
+def admin_save_website():
+    data = json_body()
+    maintenance = "true" if str(data.get("maintenance_mode", "false")).lower() in ("true", "1", "yes") else "false"
+    message = str(data.get("maintenance_message", ""))[:500]
+    announcement = str(data.get("announcement", ""))[:2000]
+    setting_set("site_settings", "maintenance_mode", maintenance)
+    setting_set("site_settings", "maintenance_message", message)
+    setting_set("site_settings", "announcement", announcement)
+    audit(current_user(), "website_settings_updated", f"maintenance={maintenance}")
+    return jsonify(ok=True)
+
+
+@app.get("/api/site/public-settings")
+def public_site_settings():
+    return jsonify(maintenance_mode=setting_get("site_settings", "maintenance_mode", "false") == "true",
+                   announcement=setting_get("site_settings", "announcement", ""))
+
+
+# =========================================================
+# API KEY MANAGEMENT
+# =========================================================
+
+@app.get("/api/admin/api-keys")
+@admin_required
+def list_api_keys():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,label,token_prefix,created_by,created_at,revoked_at
+                           FROM api_keys ORDER BY created_at DESC""")
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+        row["revoked_at"] = now_iso(row["revoked_at"]) if row["revoked_at"] else None
+    return jsonify(keys=rows)
+
+
+@app.post("/api/admin/api-keys")
+@admin_required
+@csrf_required
+@limiter.limit("10 per hour")
+def create_api_key():
+    label = str(json_body().get("label", "")).strip()[:100]
+    if len(label) < 2:
+        return jsonify(error="Bitte einen Namen mit mindestens 2 Zeichen eingeben."), 400
+    token = "malvo_" + secrets.token_urlsafe(36)
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    prefix = token[:16]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO api_keys (label,token_hash,token_prefix,created_by) VALUES (%s,%s,%s,%s)",
+                        (label, token_hash, prefix, current_user()))
+            key_id = cur.lastrowid
+    audit(current_user(), "api_key_created", f"{label} (ID {key_id})")
+    return jsonify(ok=True, id=key_id, token=token), 201
+
+
+@app.delete("/api/admin/api-keys/<int:key_id>")
+@admin_required
+@csrf_required
+def revoke_api_key(key_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE api_keys SET revoked_at=NOW() WHERE id=%s AND revoked_at IS NULL", (key_id,))
+            changed = cur.rowcount
+    if not changed:
+        return jsonify(error="Aktiver API-Schlüssel nicht gefunden."), 404
+    audit(current_user(), "api_key_revoked", f"ID {key_id}")
+    return jsonify(ok=True)
+
+
+# =========================================================
+# STATS / AUDIT / BACKUP
+# =========================================================
+
+@app.get("/api/admin/stats")
+@admin_required
+def admin_stats():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM moderators")
+            users = cur.fetchone()["n"]
+            cur.execute("SELECT COUNT(*) AS n FROM support_tickets WHERE status!='closed'")
+            tickets = cur.fetchone()["n"]
+            cur.execute("SELECT COUNT(*) AS n FROM radio_events WHERE created_at >= NOW() - INTERVAL 1 DAY")
+            events = cur.fetchone()["n"]
+            cur.execute("SELECT created_at FROM radio_events WHERE event_name='bot.heartbeat' ORDER BY id DESC LIMIT 1")
+            last = cur.fetchone()
+            cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 8")
+            recent = cur.fetchall()
+    for row in recent:
+        row["created_at"] = now_iso(row["created_at"])
+    return jsonify(users=users, open_tickets=tickets, events_24h=events,
+                   bot_last_seen=now_iso(last["created_at"]) if last else None, recent=recent)
+
+
+@app.get("/api/admin/audit")
+@admin_required
+def admin_audit():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT actor,action,details,ip_address,created_at FROM audit_logs ORDER BY id DESC LIMIT 100")
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+    return jsonify(logs=rows)
+
+
+@app.get("/api/admin/backup")
+@admin_required
+def admin_backup():
+    tables = ["moderators", "radio_settings", "site_settings", "support_tickets",
+              "api_keys", "radio_events", "audit_logs"]
+    export = {"created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    with db() as conn:
+        with conn.cursor() as cur:
+            for table in tables:
+                cur.execute(f"SELECT * FROM `{table}`")
+                rows = cur.fetchall()
+                export["tables"][table] = [
+                    {k: (v.isoformat() if isinstance(v, (datetime,)) else v) for k, v in row.items()}
+                    for row in rows
+                ]
+    payload = json.dumps(export, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+    memory_file = io.BytesIO(payload)
+    memory_file.seek(0)
+    audit(current_user(), "backup_created", "JSON-Datenbankexport")
+    return send_file(memory_file, mimetype="application/json", as_attachment=True,
+                     download_name=f"malvo-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json")
+
+
+# =========================================================
+# SECURITY HEADERS / ERRORS
 # =========================================================
 
 @app.after_request
 def security_headers(response):
-
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
-
-    response.headers["Referrer-Policy"] = (
-        "strict-origin-when-cross-origin"
-    )
-
-    response.headers["Permissions-Policy"] = (
-        "camera=(), microphone=(), geolocation=()"
-    )
-
-    if os.environ.get("APP_ENV") == "production":
-        response.headers["Strict-Transport-Security"] = (
-            "max-age=31536000; includeSubDomains"
-        )
-
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") or request.path == "/admin" else "public, max-age=300"
+    if APP_ENV == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+@app.errorhandler(413)
+def too_large(_error):
+    return jsonify(error="Die Anfrage ist zu groß."), 413
+
+
+@app.errorhandler(500)
+def server_error(_error):
+    app.logger.exception("Interner Serverfehler")
+    return jsonify(error="Interner Serverfehler."), 500
 
 
 # =========================================================
@@ -647,9 +920,4 @@ def security_headers(response):
 # =========================================================
 
 if __name__ == "__main__":
-
-    app.run(
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", "5000")),
-        debug=False,
-    )
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
