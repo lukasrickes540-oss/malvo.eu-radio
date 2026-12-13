@@ -31,7 +31,7 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "aec6e69061747bd43adfaa8ebfbbea7b42d525cfb4a87b77b9b0df2d690374d9").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "0f6c5f64761b288ac10225128d26b8de53e64ba6a45971f0d4bd15f325e9794d").strip()
 DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://ethiodeploy:ff67e773c19353c2b822522eadea2a41763b22eb6e5b8f85@cmxi3reru1v9z01o1bys9npgb-addon-mysql:3306/ethiodeploy").strip()
 ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
 ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
