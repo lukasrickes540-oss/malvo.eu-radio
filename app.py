@@ -11,6 +11,7 @@ from urllib.parse import urlsplit, unquote
 from zipfile import ZipFile, ZIP_DEFLATED
 
 import pymysql
+import requests
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
 from dotenv import load_dotenv
@@ -30,7 +31,7 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "ee056c6fe53af92935d84b790a3fc9b480f39affae6a7e767a53cd208de336aa").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "718770b0bddadb1de4f4db642b0154cde6995abe06f26b118cf7a2edf01a99c9").strip()
 DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://ethiodeploy:ff67e773c19353c2b822522eadea2a41763b22eb6e5b8f85@cmxi3reru1v9z01o1bys9npgb-addon-mysql:3306/ethiodeploy").strip()
 ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
 ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
@@ -202,6 +203,24 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             cur.execute("""
+                CREATE TABLE IF NOT EXISTS radio_events (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    event_name VARCHAR(80) NOT NULL,
+                    detail VARCHAR(500) NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_radio_event_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS bot_logs (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    level VARCHAR(30) NOT NULL,
+                    message VARCHAR(1000) NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_bot_log_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
                 CREATE TABLE IF NOT EXISTS audit_logs (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     actor VARCHAR(80) NOT NULL,
@@ -230,12 +249,12 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             cur.execute(
-                "INSERT IGNORE INTO moderators (username,password_hash,`role`) VALUES (%s,%s,'admin')",
+                "INSERT IGNORE INTO moderators (username,password_hash,role) VALUES (%s,%s,'admin')",
                 (ADMIN_USERNAME, admin_hash)
             )
             # Bestehender Admin wird bei jedem Start als Admin markiert,
             # sein Passwort-Hash wird dabei ausdrücklich NICHT überschrieben.
-            cur.execute("UPDATE moderators SET `role`='admin' WHERE username=%s", (ADMIN_USERNAME,))
+            cur.execute("UPDATE moderators SET role='admin' WHERE username=%s", (ADMIN_USERNAME,))
 
             defaults = {
                 "radio_name": "MALVO.EU RADIO",
@@ -363,12 +382,12 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 <section id="app" class="hidden">
 <nav>
 <button class="tab active" data-tab="dashboard">Übersicht</button><button class="tab" data-tab="users">Benutzer</button>
-<button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="djs">DJs</button><button class="tab" data-tab="wishes">Hörerwünsche</button><button class="tab" data-tab="tickets">Support</button>
+<button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="djs">DJs</button><button class="tab" data-tab="wishes">Wünsche & Bot</button><button class="tab" data-tab="tickets">Support</button>
 <button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
 <button class="tab" data-tab="security">Sicherheit</button><button class="tab" data-tab="backup">Backups</button>
 </nav>
 <div id="dashboard" class="page">
-<div class="grid"><div class="panel">Benutzer<div class="stat" id="sUsers">–</div></div><div class="panel">Support offen<div class="stat" id="sTickets">–</div></div></div>
+<div class="grid"><div class="panel">Benutzer<div class="stat" id="sUsers">–</div></div><div class="panel">Support offen<div class="stat" id="sTickets">–</div></div><div class="panel">Bot zuletzt gesehen<div class="stat" id="sBot">–</div></div><div class="panel">Events (24h)<div class="stat" id="sEvents">–</div></div></div>
 <div class="panel"><h3>Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
 </div>
 <div id="users" class="page hidden"><div class="panel"><h2>Benutzerverwaltung</h2><div class="row"><div><label>Benutzername</label><input id="newUser"></div><div><label>Passwort (mind. 14 Zeichen)</label><input id="newPass" type="password"></div></div><button class="primary" onclick="createUser()">Moderator erstellen</button><div id="userList"></div></div></div>
@@ -383,6 +402,8 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 <div id="radio" class="page hidden"><div class="panel"><h2>Radio-Verwaltung</h2><label>Sendername</label><input id="radioName"><label>Stream-URL</label><input id="streamUrl"><label>Beschreibung</label><input id="radioDesc"><button class="primary" onclick="saveRadio()">Speichern</button><p class="muted" id="radioStatus"></p></div></div>
 <div id="wishes" class="page hidden">
 <div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
+<div class="panel"><h2>🤖 MALVO-Bot verbinden</h2><p class="muted">Trage hier dein Bot-Token ein. Es wird geschützt als Hash gespeichert und später nicht wieder angezeigt. Verwende dasselbe Token in der Bot-Konfiguration.</p><label>Bot-Token</label><input id="botTokenInput" type="password" autocomplete="new-password" placeholder="Neues Bot-Token eintragen"><button class="primary" onclick="saveBotToken()">Token speichern</button><p id="botTokenState" class="muted"></p></div>
+<div class="panel"><h2>🎛️ Bot-Steuerung</h2><p>Status: <strong id="botOnlineState">Wird geprüft …</strong></p><p class="muted" id="botLastSeen">Noch keine Verbindung</p><p class="row"><button class="primary" onclick="controlBot('running')">▶ Bot starten</button><button class="danger" onclick="controlBot('stopped')">■ Bot stoppen</button><button onclick="refreshBotStatus()">Aktualisieren</button></p><p class="muted" id="botDesiredState">Gewünschter Zustand: unbekannt</p><h3>Letzte Bot-Meldungen</h3><div id="botLogList" class="muted">Noch keine Meldungen</div></div>
 </div>
 <div id="tickets" class="page hidden"><div class="panel"><h2>Support-System</h2><div id="ticketList"></div></div></div>
 <div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
@@ -395,25 +416,29 @@ let csrf='';
 async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}
 function note(t){let n=document.getElementById('notice');n.textContent=t;n.style.display='block';setTimeout(()=>n.style.display='none',5000)}
 async function token(){let r=await fetch('/api/auth/csrf');let d=await r.json();csrf=d.csrf_token}
-async function login(){try{await token();let d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});csrf=d.csrf_token||csrf;password.value='';showApp()}catch(e){note(e.message)}}
+async function login(){try{await token();await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});password.value='';showApp()}catch(e){note(e.message)}}
 async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
-async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),wishes(),tickets(),website(),keys(),audit()])}
-async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sTickets.textContent=d.open_tickets;activity.innerHTML=(d.recent||[]).map(x=>`<p>${x.created_at} – ${x.actor}: ${x.action}</p>`).join('')||'Keine Aktivitäten'}
+async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),wishes(),botTokenStatus(),refreshBotStatus(),tickets(),website(),keys(),audit()])}
+async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sTickets.textContent=d.open_tickets;sEvents.textContent=d.events_24h;sBot.textContent=d.bot_last_seen||'Noch kein Ping';activity.innerHTML=(d.recent||[]).map(x=>`<p>${x.created_at} – ${x.actor}: ${x.action}</p>`).join('')||'Keine Aktivitäten'}
 async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.role}</td><td>${u.created_at||''}</td><td>${u.role==='admin'?'Admin':'<button class="danger" onclick="delUser('+JSON.stringify(u.username)+')">Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
 async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
 async function djs(){let d=await api('/api/admin/djs');djList.innerHTML='<table><tr><th>DJ</th><th>Login</th><th>Sendung</th><th>Status</th><th>Aktion</th></tr>'+d.djs.map(x=>`<tr><td>${esc(x.display_name)}</td><td>${esc(x.username)}</td><td>${esc(x.show_day)} ${esc(x.show_time)}</td><td>${x.active?'Aktiv':'Deaktiviert'}</td><td><button onclick="toggleDJ(${x.id},${x.active?0:1})">${x.active?'Deaktivieren':'Aktivieren'}</button> <button class="danger" onclick="deleteDJ(${x.id})">Löschen</button></td></tr>`).join('')+'</table>'||'Noch keine DJs angelegt.'}
-async function createDJ(){try{let data={username:djUsername.value, password:djPassword.value, display_name:djDisplayName.value, full_name:djFullName.value, email:djEmail.value, music_style:djStyle.value, show_day:djDay.value, show_time:djTime.value};let d=await api('/api/admin/djs',{method:'POST',body:JSON.stringify(data)});let msg=`🎧 Willkommen bei MALVO.EU RADIO!\n\nDein DJ-Zugang:\nLogin: ${data.username}\nStartpasswort: ${data.password}\nDJ-Portal: https://malvo-eu-radio.ethiodeploy.app/dj\n\nDJ-Name: ${data.display_name}\nSendetag: ${data.show_day||'Noch offen'}\nSendezeit: ${data.show_time||'Noch offen'}\nMusikrichtung: ${data.music_style||'Noch offen'}\n\nBitte melde dich an und ändere dein Startpasswort nach dem ersten Login.\n\nMALVO.EU RADIO – DEIN SOUND. DEIN MOMENT!`;djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});djPassword.value='';await djs();note('DJ-Konto erstellt. Nachricht wurde zum Kopieren bereitgestellt.')}catch(e){note(e.message)}}
+async function createDJ(){try{let data={username:djUsername.value, password:djPassword.value, display_name:djDisplayName.value, full_name:djFullName.value, email:djEmail.value, music_style:djStyle.value, show_day:djDay.value, show_time:djTime.value};let d=await api('/api/admin/djs',{method:'POST',body:JSON.stringify(data)});let msg=`🎧 Willkommen bei MALVO.EU RADIO!\n\nDein DJ-Zugang:\nLogin: ${data.username}\nStartpasswort: ${data.password}\nDJ-Portal: https://malvo.eu/dj\n\nDJ-Name: ${data.display_name}\nSendetag: ${data.show_day||'Noch offen'}\nSendezeit: ${data.show_time||'Noch offen'}\nMusikrichtung: ${data.music_style||'Noch offen'}\n\nBitte melde dich an und ändere dein Startpasswort nach dem ersten Login.\n\nMALVO.EU RADIO – DEIN SOUND. DEIN MOMENT!`;djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});djPassword.value='';await djs();note('DJ-Konto erstellt. Nachricht wurde zum Kopieren bereitgestellt.')}catch(e){note(e.message)}}
 async function toggleDJ(id,active){try{await api('/api/admin/djs/'+id,{method:'PATCH',body:JSON.stringify({active:!!active})});await djs()}catch(e){note(e.message)}}
 async function deleteDJ(id){if(!confirm('DJ-Konto wirklich löschen?'))return;try{await api('/api/admin/djs/'+id,{method:'DELETE'});await djs()}catch(e){note(e.message)}}
-async function radio(){let d=await api('/api/admin/radio');radioName.value=d.radio_name;streamUrl.value=d.stream_url;radioDesc.value=d.radio_description;radioStatus.textContent='Radio-Einstellungen aus der Datenbank geladen.'}
+async function radio(){let d=await api('/api/admin/radio');radioName.value=d.radio_name;streamUrl.value=d.stream_url;radioDesc.value=d.radio_description;radioStatus.textContent='Bot: '+(d.bot_last_seen||'nicht verbunden')}
 async function saveRadio(){try{await api('/api/admin/radio',{method:'POST',body:JSON.stringify({radio_name:radioName.value,stream_url:streamUrl.value,radio_description:radioDesc.value})});note('Radio-Einstellungen gespeichert')}catch(e){note(e.message)}}
 async function wishes(){let d=await api('/api/admin/wishes');wishList.innerHTML=d.wishes.map(w=>`<div class="panel"><b>#${w.id} – ${esc(w.song_title)}</b><p>${esc(w.artist||'Interpret unbekannt')} · Wunsch von ${esc(w.requester)}</p><p>${esc(w.message||'')}</p><small>${w.created_at} · Status: ${esc(w.status)}</small><p><button onclick="updateWish(${w.id},'done')">Erledigt</button> <button onclick="updateWish(${w.id},'new')">Wieder öffnen</button> <button class="danger" onclick="deleteWish(${w.id})">Löschen</button></p></div>`).join('')||'Noch keine Hörerwünsche eingegangen.'}
 async function updateWish(id,status){try{await api('/api/admin/wishes/'+id,{method:'PATCH',body:JSON.stringify({status})});await wishes()}catch(e){note(e.message)}}
 async function deleteWish(id){if(!confirm('Diesen Wunsch wirklich löschen?'))return;try{await api('/api/admin/wishes/'+id,{method:'DELETE'});await wishes()}catch(e){note(e.message)}}
+async function botTokenStatus(){try{let d=await api('/api/admin/bot-token');botTokenState.textContent=d.configured?'Ein Bot-Token ist gespeichert.':'Noch kein Bot-Token gespeichert.'}catch(e){botTokenState.textContent=e.message}}
+async function saveBotToken(){try{let value=botTokenInput.value.trim();if(value.length<24)throw Error('Das Token muss mindestens 24 Zeichen haben.');await api('/api/admin/bot-token',{method:'POST',body:JSON.stringify({token:value})});botTokenInput.value='';await botTokenStatus();note('Bot-Token sicher gespeichert. Trage denselben Wert in deinem Bot als MALVO_BOT_TOKEN ein.')}catch(e){note(e.message)}}
+async function refreshBotStatus(){try{let d=await api('/api/admin/bot/status');botOnlineState.textContent=d.online?'🟢 Online':'🔴 Offline';botLastSeen.textContent=d.last_seen?'Letzte Verbindung: '+d.last_seen:'Der Bot hat sich noch nicht gemeldet.';botDesiredState.textContent='Gewünschter Zustand: '+(d.desired_state==='running'?'Gestartet':'Gestoppt');botLogList.innerHTML=(d.logs||[]).map(x=>`<p><small>${esc(x.created_at)} · ${esc(x.level)}</small><br>${esc(x.message)}</p>`).join('')||'Noch keine Bot-Meldungen';}catch(e){botOnlineState.textContent='Status nicht verfügbar';botLastSeen.textContent=e.message}}
+async function controlBot(state){try{let d=await api('/api/admin/bot/control',{method:'POST',body:JSON.stringify({state})});note(d.message);await refreshBotStatus()}catch(e){note(e.message)}}
 async function tickets(){let d=await api('/api/admin/tickets');ticketList.innerHTML=d.tickets.map(t=>`<div class="panel"><b>#${t.id} – ${esc(t.subject)}</b><p>${esc(t.message)}</p><small>${esc(t.created_by)} · ${t.created_at} · ${t.status}</small><p>${t.staff_reply?esc(t.staff_reply):''}</p><textarea id="reply${t.id}" placeholder="Antwort / Notiz"></textarea><select id="status${t.id}"><option ${t.status==='open'?'selected':''}>open</option><option ${t.status==='in_progress'?'selected':''}>in_progress</option><option ${t.status==='closed'?'selected':''}>closed</option></select><button onclick="updateTicket(${t.id})">Aktualisieren</button></div>`).join('')||'Keine Tickets'}
 async function updateTicket(id){try{await api('/api/admin/tickets/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('status'+id).value,staff_reply:document.getElementById('reply'+id).value})});await tickets();note('Ticket aktualisiert')}catch(e){note(e.message)}}
 async function website(){let d=await api('/api/admin/website');maintenance.value=d.maintenance_mode;maintenanceMessage.value=d.maintenance_message;announcement.value=d.announcement}
@@ -565,7 +590,7 @@ def change_password():
 def admin_list_users():
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT username,`role`,created_at FROM moderators ORDER BY created_at DESC")
+            cur.execute("SELECT username,role,created_at FROM moderators ORDER BY created_at DESC")
             users = cur.fetchall()
     for user in users:
         user["created_at"] = now_iso(user["created_at"])
@@ -589,7 +614,7 @@ def admin_create_user():
     try:
         with db() as conn:
             with conn.cursor() as cur:
-                cur.execute("INSERT INTO moderators (username,password_hash,`role`) VALUES (%s,%s,'moderator')",
+                cur.execute("INSERT INTO moderators (username,password_hash,role) VALUES (%s,%s,'moderator')",
                             (username, password_hasher.hash(password)))
     except pymysql.err.IntegrityError:
         return jsonify(error="Dieser Benutzername existiert bereits."), 409
@@ -619,8 +644,8 @@ def admin_delete_user(username):
 # =========================================================
 
 DJ_PORTAL_HTML = r"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MALVO.EU RADIO – DJ Portal</title>
-<style>:root{color-scheme:dark;--bg:#090b16;--panel:#12172a;--line:#27304b;--text:#f4f6ff;--muted:#aab2ca;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 55%);color:var(--text);font:16px Arial,sans-serif}header{padding:24px 6%;border-bottom:1px solid var(--line)}main{max-width:850px;margin:35px auto;padding:0 18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin:14px 0}input{width:100%;padding:12px;margin:7px 0 15px;border-radius:8px;border:1px solid var(--line);background:#090e20;color:white}label{color:var(--muted);font-size:13px}button{padding:11px 16px;border:0;border-radius:9px;background:var(--accent);color:white;cursor:pointer}.muted{color:var(--muted)}.hidden{display:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.item{padding:14px;background:#0b1021;border-radius:10px}</style></head><body><header><h1>🎧 MALVO.EU RADIO – DJ Portal</h1><span class="muted">Dein persönlicher Bereich</span></header><main><p id="notice" class="muted"></p><section id="login" class="panel"><h2>DJ-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button onclick="login()">Anmelden</button></section><section id="portal" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 id="welcome">Willkommen!</h2><button onclick="logout()">Abmelden</button></div><p class="muted">Hier findest du deine persönlichen DJ- und Sendeinformationen.</p><div class="grid"><div class="item"><small class="muted">DJ-Name</small><h3 id="djName"></h3></div><div class="item"><small class="muted">Musikrichtung</small><h3 id="style"></h3></div><div class="item"><small class="muted">Sendetag</small><h3 id="day"></h3></div><div class="item"><small class="muted">Sendezeit</small><h3 id="time"></h3></div></div><p id="email" class="muted"></p></div><div class="panel"><h3>🔐 Passwort ändern</h3><label>Aktuelles Passwort</label><input id="oldPassword" type="password"><label>Neues Passwort (mindestens 14 Zeichen)</label><input id="newPassword" type="password"><button onclick="changePassword()">Passwort ändern</button></div><div class="panel"><h3>📻 MALVO.EU RADIO</h3><p>https://malvo-eu-radio.ethiodeploy.app</p><p>Stream: https://stream.laut.fm/vexorahost</p><p class="muted">Bei Fragen wende dich bitte an das Radio-Team.</p></div></section></main><script>
-let csrf='';async function token(){let r=await fetch('/api/dj/csrf');let d=await r.json();csrf=d.csrf_token}async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}function msg(t){notice.textContent=t}function show(d){login.classList.add('hidden');portal.classList.remove('hidden');welcome.textContent='Willkommen, '+d.display_name+'!';djName.textContent=d.display_name;style.textContent=d.music_style||'Nicht angegeben';day.textContent=d.show_day||'Noch offen';time.textContent=d.show_time||'Noch offen';email.textContent=d.email||''}async function login(){try{await token();let d=await api('/api/dj/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});csrf=d.csrf_token||csrf;password.value='';show(d.dj);msg('Erfolgreich angemeldet.')}catch(e){msg(e.message)}}async function logout(){try{await api('/api/dj/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}async function changePassword(){try{await api('/api/dj/password',{method:'POST',body:JSON.stringify({old_password:oldPassword.value,new_password:newPassword.value})});oldPassword.value='';newPassword.value='';msg('Passwort erfolgreich geändert.')}catch(e){msg(e.message)}}(async()=>{try{await token();let r=await fetch('/api/dj/me');let d=await r.json();if(d.authenticated)show(d.dj)}catch(e){msg(e.message)}})();</script></body></html>"""
+<style>:root{color-scheme:dark;--bg:#090b16;--panel:#12172a;--line:#27304b;--text:#f4f6ff;--muted:#aab2ca;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 55%);color:var(--text);font:16px Arial,sans-serif}header{padding:24px 6%;border-bottom:1px solid var(--line)}main{max-width:850px;margin:35px auto;padding:0 18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin:14px 0}input{width:100%;padding:12px;margin:7px 0 15px;border-radius:8px;border:1px solid var(--line);background:#090e20;color:white}label{color:var(--muted);font-size:13px}button{padding:11px 16px;border:0;border-radius:9px;background:var(--accent);color:white;cursor:pointer}.muted{color:var(--muted)}.hidden{display:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.item{padding:14px;background:#0b1021;border-radius:10px}</style></head><body><header><h1>🎧 MALVO.EU RADIO – DJ Portal</h1><span class="muted">Dein persönlicher Bereich</span></header><main><p id="notice" class="muted"></p><section id="login" class="panel"><h2>DJ-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button onclick="login()">Anmelden</button></section><section id="portal" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 id="welcome">Willkommen!</h2><button onclick="logout()">Abmelden</button></div><p class="muted">Hier findest du deine persönlichen DJ- und Sendeinformationen.</p><div class="grid"><div class="item"><small class="muted">DJ-Name</small><h3 id="djName"></h3></div><div class="item"><small class="muted">Musikrichtung</small><h3 id="style"></h3></div><div class="item"><small class="muted">Sendetag</small><h3 id="day"></h3></div><div class="item"><small class="muted">Sendezeit</small><h3 id="time"></h3></div></div><p id="email" class="muted"></p></div><div class="panel"><h3>🔐 Passwort ändern</h3><label>Aktuelles Passwort</label><input id="oldPassword" type="password"><label>Neues Passwort (mindestens 14 Zeichen)</label><input id="newPassword" type="password"><button onclick="changePassword()">Passwort ändern</button></div><div class="panel"><h3>📻 MALVO.EU RADIO</h3><p>https://malvo.eu</p><p>Stream: https://stream.laut.fm/vexorahost</p><p class="muted">Bei Fragen wende dich bitte an das Radio-Team.</p></div></section></main><script>
+let csrf='';async function token(){let r=await fetch('/api/dj/csrf');let d=await r.json();csrf=d.csrf_token}async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}function msg(t){notice.textContent=t}function show(d){login.classList.add('hidden');portal.classList.remove('hidden');welcome.textContent='Willkommen, '+d.display_name+'!';djName.textContent=d.display_name;style.textContent=d.music_style||'Nicht angegeben';day.textContent=d.show_day||'Noch offen';time.textContent=d.show_time||'Noch offen';email.textContent=d.email||''}async function login(){try{await token();let d=await api('/api/dj/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});password.value='';show(d.dj);msg('Erfolgreich angemeldet.')}catch(e){msg(e.message)}}async function logout(){try{await api('/api/dj/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}async function changePassword(){try{await api('/api/dj/password',{method:'POST',body:JSON.stringify({old_password:oldPassword.value,new_password:newPassword.value})});oldPassword.value='';newPassword.value='';msg('Passwort erfolgreich geändert.')}catch(e){msg(e.message)}}(async()=>{try{await token();let r=await fetch('/api/dj/me');let d=await r.json();if(d.authenticated)show(d.dj)}catch(e){msg(e.message)}})();</script></body></html>"""
 
 @app.get("/dj")
 def dj_portal():
@@ -671,7 +696,7 @@ def dj_login():
     try: password_hasher.verify(row["password_hash"], password)
     except (VerifyMismatchError, VerificationError): return jsonify(error="Benutzername oder Passwort falsch."), 401
     session.clear(); session["dj_id"] = row["id"]; session["dj_csrf"] = secrets.token_urlsafe(32); session.permanent = True
-    return jsonify(ok=True, dj=dj_public_data(row), csrf_token=session["dj_csrf"])
+    return jsonify(ok=True, dj=dj_public_data(row))
 
 @app.get("/api/dj/me")
 @dj_required
@@ -765,19 +790,22 @@ def admin_delete_dj(dj_id):
 
 
 # =========================================================
-# RADIO
+# RADIO / BOT
 # =========================================================
 
 @app.get("/api/radio/status")
 def public_radio_status():
     with db() as conn:
         with conn.cursor() as cur:
-            with db() as conn:
-        with conn.cursor() as cur:
             cur.execute("SELECT setting_key,setting_value FROM radio_settings")
             settings = {r["setting_key"]: r["setting_value"] for r in cur.fetchall()}
+            cur.execute("SELECT created_at FROM radio_events WHERE event_name='bot.heartbeat' ORDER BY id DESC LIMIT 1")
+            row = cur.fetchone()
+    last_seen = now_iso(row["created_at"]) if row else None
+    online = bool(row and (datetime.now() - row["created_at"].replace(tzinfo=None)).total_seconds() < 120)
     return jsonify(radio_name=settings.get("radio_name", "MALVO.EU RADIO"),
-                   stream_url=settings.get("stream_url", ""), description=settings.get("radio_description", ""))
+                   stream_url=settings.get("stream_url", ""), description=settings.get("radio_description", ""),
+                   bot_online=online, bot_last_seen=last_seen)
 
 
 @app.get("/api/admin/radio")
@@ -787,6 +815,9 @@ def admin_get_radio():
         with conn.cursor() as cur:
             cur.execute("SELECT setting_key,setting_value FROM radio_settings")
             values = {r["setting_key"]: r["setting_value"] for r in cur.fetchall()}
+            cur.execute("SELECT created_at FROM radio_events WHERE event_name='bot.heartbeat' ORDER BY id DESC LIMIT 1")
+            row = cur.fetchone()
+    values["bot_last_seen"] = now_iso(row["created_at"]) if row else None
     return jsonify(values)
 
 
@@ -807,8 +838,62 @@ def admin_save_radio():
     return jsonify(ok=True)
 
 
+@app.post("/api/bot/heartbeat")
+@limiter.limit("60 per minute")
+def bot_heartbeat():
+    supplied = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    stored_hash = setting_get("site_settings", "bot_token_hash", "")
+    env_token = os.environ.get("MALVO_BOT_TOKEN", "").strip()
+    valid = False
+    if supplied and stored_hash:
+        valid = secrets.compare_digest(hashlib.sha256(supplied.encode("utf-8")).hexdigest(), stored_hash)
+    elif supplied and env_token:
+        valid = secrets.compare_digest(env_token, supplied)
+    if not valid:
+        return jsonify(error="Nicht autorisiert."), 401
+    data = json_body()
+    detail = str(data.get("status", "online"))[:500]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO radio_events (event_name,detail) VALUES ('bot.heartbeat',%s)", (detail,))
+    return jsonify(ok=True)
+
+
+@app.post("/api/mod/bot/event")
+@moderator_required
+@csrf_required
+@limiter.limit("30 per minute")
+def relay_bot_event():
+    payload = json_body()
+    allowed_events = {"malvo.radio.ping", "malvo.radio.onair", "malvo.radio.wish",
+                      "malvo.radio.track", "malvo.radio.sync"}
+    event = payload.get("event")
+    if event not in allowed_events:
+        return jsonify(error="Dieses Event ist nicht erlaubt."), 400
+    webhook_url = os.environ.get("MALVO_BOT_WEBHOOK_URL", "").strip()
+    bot_token = os.environ.get("MALVO_BOT_TOKEN", "").strip()
+    if not webhook_url or not bot_token:
+        return jsonify(error="Bot-Webhook ist noch nicht konfiguriert."), 503
+    if APP_ENV == "production" and not webhook_url.startswith("https://"):
+        return jsonify(error="In Produktion ist ausschließlich HTTPS erlaubt."), 500
+    try:
+        response = requests.post(webhook_url, json=payload,
+            headers={"Authorization": f"Bearer {bot_token}", "Content-Type": "application/json"},
+            timeout=(3.05, 8))
+        response.raise_for_status()
+    except requests.RequestException:
+        app.logger.warning("Bot-Webhook nicht erreichbar: %s", event)
+        return jsonify(error="Der konfigurierte Bot-Webhook ist nicht erreichbar."), 502
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO radio_events (event_name,detail) VALUES (%s,%s)",
+                        (event, str(payload.get("detail", ""))[:500]))
+    audit(current_user(), "bot_event", event)
+    return jsonify(ok=True, forwarded_event=event)
+
+
 # =========================================================
-# HÖRERWÜNSCHE
+# HÖRERWÜNSCHE & BOT TOKEN
 # =========================================================
 
 @app.post("/api/radio/wishes")
@@ -869,6 +954,102 @@ def admin_delete_wish(wish_id):
     if not changed:
         return jsonify(error="Wunsch nicht gefunden."), 404
     audit(current_user(), "radio_wish_deleted", f"Wunsch #{wish_id}")
+    return jsonify(ok=True)
+
+
+@app.get("/api/admin/bot-token")
+@admin_required
+def admin_bot_token_status():
+    return jsonify(configured=bool(setting_get("site_settings", "bot_token_hash", "")))
+
+
+@app.post("/api/admin/bot-token")
+@admin_required
+@csrf_required
+@limiter.limit("5 per hour")
+def admin_save_bot_token():
+    token_value = str(json_body().get("token", "")).strip()
+    if len(token_value) < 24 or len(token_value) > 512:
+        return jsonify(error="Das Bot-Token muss zwischen 24 und 512 Zeichen haben."), 400
+    token_hash = hashlib.sha256(token_value.encode("utf-8")).hexdigest()
+    setting_set("site_settings", "bot_token_hash", token_hash)
+    audit(current_user(), "bot_token_rotated", "Bot-Token wurde aktualisiert")
+    return jsonify(ok=True)
+
+
+# =========================================================
+# BOT REMOTE CONTROL (polling; bot may run on another host)
+# =========================================================
+
+def bot_token_is_valid():
+    supplied = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    stored_hash = setting_get("site_settings", "bot_token_hash", "")
+    env_token = os.environ.get("MALVO_BOT_TOKEN", "").strip()
+    if not supplied:
+        return False
+    if stored_hash:
+        return secrets.compare_digest(hashlib.sha256(supplied.encode("utf-8")).hexdigest(), stored_hash)
+    return bool(env_token and secrets.compare_digest(env_token, supplied))
+
+
+@app.post("/api/admin/bot/control")
+@admin_required
+@csrf_required
+@limiter.limit("20 per minute")
+def admin_control_bot():
+    state = json_body().get("state")
+    if state not in ("running", "stopped"):
+        return jsonify(error="Ungültiger Bot-Zustand."), 400
+    setting_set("site_settings", "bot_desired_state", state)
+    audit(current_user(), "bot_remote_control", state)
+    return jsonify(ok=True, desired_state=state, message=("Startbefehl gesendet. Der Bot muss online sein, um ihn abzuholen." if state == "running" else "Stoppbefehl gesendet."))
+
+
+@app.get("/api/admin/bot/status")
+@admin_required
+def admin_bot_status():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT created_at,detail FROM radio_events WHERE event_name='bot.heartbeat' ORDER BY id DESC LIMIT 1")
+            heartbeat = cur.fetchone()
+            cur.execute("SELECT level,message,created_at FROM bot_logs ORDER BY id DESC LIMIT 30")
+            logs = cur.fetchall()
+    last_seen = heartbeat["created_at"] if heartbeat else None
+    online = bool(last_seen and (datetime.now() - last_seen.replace(tzinfo=None)).total_seconds() < 90)
+    for item in logs:
+        item["created_at"] = now_iso(item["created_at"])
+    return jsonify(online=online, last_seen=now_iso(last_seen) if last_seen else None,
+                   desired_state=setting_get("site_settings", "bot_desired_state", "stopped"), logs=logs)
+
+
+@app.post("/api/bot/control/poll")
+@limiter.limit("30 per minute")
+def bot_control_poll():
+    if not bot_token_is_valid():
+        return jsonify(error="Nicht autorisiert."), 401
+    data = json_body()
+    detail = json.dumps({"status": str(data.get("status", "online"))[:30],
+                         "gateway": bool(data.get("gateway_connected")),
+                         "radio_running": bool(data.get("radio_running"))})[:500]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO radio_events (event_name,detail) VALUES ('bot.heartbeat',%s)", (detail,))
+    return jsonify(ok=True, desired_state=setting_get("site_settings", "bot_desired_state", "stopped"))
+
+
+@app.post("/api/bot/log")
+@limiter.limit("60 per minute")
+def bot_receive_log():
+    if not bot_token_is_valid():
+        return jsonify(error="Nicht autorisiert."), 401
+    data = json_body()
+    level = str(data.get("level", "INFO"))[:30]
+    message = str(data.get("message", ""))[:1000]
+    if not message:
+        return jsonify(error="Log-Meldung fehlt."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO bot_logs (level,message) VALUES (%s,%s)", (level, message))
     return jsonify(ok=True)
 
 
@@ -1040,11 +1221,16 @@ def admin_stats():
             users = cur.fetchone()["n"]
             cur.execute("SELECT COUNT(*) AS n FROM support_tickets WHERE status!='closed'")
             tickets = cur.fetchone()["n"]
+            cur.execute("SELECT COUNT(*) AS n FROM radio_events WHERE created_at >= NOW() - INTERVAL 1 DAY")
+            events = cur.fetchone()["n"]
+            cur.execute("SELECT created_at FROM radio_events WHERE event_name='bot.heartbeat' ORDER BY id DESC LIMIT 1")
+            last = cur.fetchone()
             cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 8")
             recent = cur.fetchall()
     for row in recent:
         row["created_at"] = now_iso(row["created_at"])
-    return jsonify(users=users, open_tickets=tickets, recent=recent)
+    return jsonify(users=users, open_tickets=tickets, events_24h=events,
+                   bot_last_seen=now_iso(last["created_at"]) if last else None, recent=recent)
 
 
 @app.get("/api/admin/audit")
@@ -1063,7 +1249,7 @@ def admin_audit():
 @admin_required
 def admin_backup():
     tables = ["moderators", "dj_accounts", "radio_settings", "site_settings", "support_tickets",
-              "radio_wishes", "api_keys", "audit_logs"]
+              "radio_wishes", "api_keys", "radio_events", "bot_logs", "audit_logs"]
     export = {"created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
     with db() as conn:
         with conn.cursor() as cur:
