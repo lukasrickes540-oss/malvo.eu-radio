@@ -24,14 +24,14 @@ from flask_limiter.util import get_remote_address
 
 
 # =========================================================
-# MALVO.RADIO - CONFIGURATION
+# MALVO.EU RADIO - CONFIGURATION
 # =========================================================
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "0f6c5f64761b288ac10225128d26b8de53e64ba6a45971f0d4bd15f325e9794d").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "718770b0bddadb1de4f4db642b0154cde6995abe06f26b118cf7a2edf01a99c9").strip()
 DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://ethiodeploy:ff67e773c19353c2b822522eadea2a41763b22eb6e5b8f85@cmxi3reru1v9z01o1bys9npgb-addon-mysql:3306/ethiodeploy").strip()
 ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
 ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
@@ -257,7 +257,7 @@ def init_db():
             cur.execute("UPDATE moderators SET role='admin' WHERE username=%s", (ADMIN_USERNAME,))
 
             defaults = {
-                "radio_name": "MALVO.RADIO",
+                "radio_name": "MALVO.EU RADIO",
                 "stream_url": "https://stream.laut.fm/vexorahost",
                 "radio_description": "Dein Sound. Dein Moment!",
             }
@@ -358,7 +358,7 @@ def json_body():
 
 ADMIN_HTML = r"""<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MALVO.RADIO – Admin</title>
+<title>MALVO.EU RADIO – Admin</title>
 <style>
 :root{color-scheme:dark;--bg:#090b16;--panel:#12172a;--line:#27304b;--text:#f4f6ff;--muted:#aab2ca;--accent:#8b7cff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 48%);color:var(--text);font:15px Arial,sans-serif}
@@ -376,7 +376,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 #notice{padding:10px;border-radius:8px;margin:10px 0;background:#202b43;display:none}
 @media(max-width:600px){header{align-items:flex-start;flex-direction:column}td,th{padding:7px;font-size:13px}}
 </style></head><body>
-<header><div><h1>📻 MALVO.RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
+<header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
 <main><div id="notice"></div>
 <section id="login" class="panel"><h2>Admin-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button class="primary" onclick="login()">Anmelden</button></section>
 <section id="app" class="hidden">
@@ -426,10 +426,10 @@ async function users(){let d=await api('/api/admin/users');userList.innerHTML='<
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
 async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
-async function djs(){let d=await api('/api/admin/djs');djList.innerHTML=d.djs.length?'<table><tr><th>DJ</th><th>Login</th><th>Sendung</th><th>Status</th><th>Aktion</th></tr>'+d.djs.map(x=>`<tr><td>${esc(x.display_name)}</td><td>${esc(x.username)}</td><td>${esc(x.show_day)} ${esc(x.show_time)}</td><td>${x.active?'Aktiv':'Deaktiviert'}</td><td><button onclick="toggleDJ(${x.id},${x.active?0:1})">${x.active?'Deaktivieren':'Aktivieren'}</button> <button class="danger" onclick="deleteDJ(${x.id})">Löschen</button></td></tr>`).join('')+'</table>':'<p class="muted">Noch keine DJs angelegt.</p>'}
-async function createDJ(){try{let data={username:djUsername.value, password:djPassword.value, display_name:djDisplayName.value, full_name:djFullName.value, email:djEmail.value, music_style:djStyle.value, show_day:djDay.value, show_time:djTime.value};let d=await api('/api/admin/djs',{method:'POST',body:JSON.stringify(data)});let msg=`🎧 Willkommen bei MALVO.RADIO!\n\nDein DJ-Zugang:\nLogin: ${data.username}\nStartpasswort: ${data.password}\nDJ-Portal: https://malvo-eu-radio.ethiodeploy.app/dj\n\nDJ-Name: ${data.display_name}\nSendetag: ${data.show_day||'Noch offen'}\nSendezeit: ${data.show_time||'Noch offen'}\nMusikrichtung: ${data.music_style||'Noch offen'}\n\nBitte melde dich an und ändere dein Startpasswort nach dem ersten Login.\n\nMALVO.RADIO – DEIN SOUND. DEIN MOMENT!`;djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});djPassword.value='';await djs();note('DJ-Konto erstellt. Nachricht wurde zum Kopieren bereitgestellt.')}catch(e){note(e.message)}}
+async function djs(){let d=await api('/api/admin/djs');djList.innerHTML='<table><tr><th>DJ</th><th>Login</th><th>Sendung</th><th>Status</th><th>Aktion</th></tr>'+d.djs.map(x=>`<tr><td>${esc(x.display_name)}</td><td>${esc(x.username)}</td><td>${esc(x.show_day)} ${esc(x.show_time)}</td><td>${x.active?'Aktiv':'Deaktiviert'}</td><td><button onclick="toggleDJ(${x.id},${x.active?0:1})">${x.active?'Deaktivieren':'Aktivieren'}</button> <button class="danger" onclick="deleteDJ(${x.id})">Löschen</button></td></tr>`).join('')+'</table>'||'Noch keine DJs angelegt.'}
+async function createDJ(){try{let data={username:djUsername.value, password:djPassword.value, display_name:djDisplayName.value, full_name:djFullName.value, email:djEmail.value, music_style:djStyle.value, show_day:djDay.value, show_time:djTime.value};let d=await api('/api/admin/djs',{method:'POST',body:JSON.stringify(data)});let msg=`🎧 Willkommen bei MALVO.EU RADIO!\n\nDein DJ-Zugang:\nLogin: ${data.username}\nStartpasswort: ${data.password}\nDJ-Portal: https://malvo.eu/dj\n\nDJ-Name: ${data.display_name}\nSendetag: ${data.show_day||'Noch offen'}\nSendezeit: ${data.show_time||'Noch offen'}\nMusikrichtung: ${data.music_style||'Noch offen'}\n\nBitte melde dich an und ändere dein Startpasswort nach dem ersten Login.\n\nMALVO.EU RADIO – DEIN SOUND. DEIN MOMENT!`;djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});djPassword.value='';await djs();note('DJ-Konto erstellt. Nachricht wurde zum Kopieren bereitgestellt.')}catch(e){note(e.message)}}
 async function toggleDJ(id,active){try{await api('/api/admin/djs/'+id,{method:'PATCH',body:JSON.stringify({active:!!active})});await djs()}catch(e){note(e.message)}}
-async function deleteDJ(id){if(!confirm('DJ-Konto wirklich dauerhaft löschen? Der DJ kann sich danach nicht mehr anmelden.'))return;try{await api('/api/admin/djs/'+id,{method:'DELETE'});await djs();note('DJ-Konto wurde gelöscht.')}catch(e){note(e.message)}}
+async function deleteDJ(id){if(!confirm('DJ-Konto wirklich löschen?'))return;try{await api('/api/admin/djs/'+id,{method:'DELETE'});await djs()}catch(e){note(e.message)}}
 async function radio(){let d=await api('/api/admin/radio');radioName.value=d.radio_name;streamUrl.value=d.stream_url;radioDesc.value=d.radio_description;radioStatus.textContent='Bot: '+(d.bot_last_seen||'nicht verbunden')}
 async function saveRadio(){try{await api('/api/admin/radio',{method:'POST',body:JSON.stringify({radio_name:radioName.value,stream_url:streamUrl.value,radio_description:radioDesc.value})});note('Radio-Einstellungen gespeichert')}catch(e){note(e.message)}}
 async function wishes(){let d=await api('/api/admin/wishes');wishList.innerHTML=d.wishes.map(w=>`<div class="panel"><b>#${w.id} – ${esc(w.song_title)}</b><p>${esc(w.artist||'Interpret unbekannt')} · Wunsch von ${esc(w.requester)}</p><p>${esc(w.message||'')}</p><small>${w.created_at} · Status: ${esc(w.status)}</small><p><button onclick="updateWish(${w.id},'done')">Erledigt</button> <button onclick="updateWish(${w.id},'new')">Wieder öffnen</button> <button class="danger" onclick="deleteWish(${w.id})">Löschen</button></p></div>`).join('')||'Noch keine Hörerwünsche eingegangen.'}
@@ -473,7 +473,7 @@ def maintenance_gate():
         return (
             "<!doctype html><html lang='de'><meta charset='utf-8'><title>Wartung</title>"
             "<body style='background:#090b16;color:white;font:18px Arial;text-align:center;padding:12vh 20px'>"
-            "<h1>📻 MALVO.RADIO</h1><h2>Wir sind kurz offline.</h2><p>"
+            "<h1>📻 MALVO.EU RADIO</h1><h2>Wir sind kurz offline.</h2><p>"
             + setting_get("site_settings", "maintenance_message", "Wir sind bald wieder da.")
             + "</p></body></html>",
             503,
@@ -643,8 +643,8 @@ def admin_delete_user(username):
 # DJ PORTAL - separate DJ accounts and sessions
 # =========================================================
 
-DJ_PORTAL_HTML = r"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MALVO.RADIO – DJ Portal</title>
-<style>:root{color-scheme:dark;--bg:#090b16;--panel:#12172a;--line:#27304b;--text:#f4f6ff;--muted:#aab2ca;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 55%);color:var(--text);font:16px Arial,sans-serif}header{padding:24px 6%;border-bottom:1px solid var(--line)}main{max-width:850px;margin:35px auto;padding:0 18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin:14px 0}input{width:100%;padding:12px;margin:7px 0 15px;border-radius:8px;border:1px solid var(--line);background:#090e20;color:white}label{color:var(--muted);font-size:13px}button{padding:11px 16px;border:0;border-radius:9px;background:var(--accent);color:white;cursor:pointer}.muted{color:var(--muted)}.hidden{display:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.item{padding:14px;background:#0b1021;border-radius:10px}</style></head><body><header><h1>🎧 MALVO.RADIO – DJ Portal</h1><span class="muted">Dein persönlicher Bereich</span></header><main><p id="notice" class="muted"></p><section id="login" class="panel"><h2>DJ-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button onclick="login()">Anmelden</button></section><section id="portal" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 id="welcome">Willkommen!</h2><button onclick="logout()">Abmelden</button></div><p class="muted">Hier findest du deine persönlichen DJ- und Sendeinformationen.</p><div class="grid"><div class="item"><small class="muted">DJ-Name</small><h3 id="djName"></h3></div><div class="item"><small class="muted">Musikrichtung</small><h3 id="style"></h3></div><div class="item"><small class="muted">Sendetag</small><h3 id="day"></h3></div><div class="item"><small class="muted">Sendezeit</small><h3 id="time"></h3></div></div><p id="email" class="muted"></p></div><div class="panel"><h3>🔐 Passwort ändern</h3><label>Aktuelles Passwort</label><input id="oldPassword" type="password"><label>Neues Passwort (mindestens 14 Zeichen)</label><input id="newPassword" type="password"><button onclick="changePassword()">Passwort ändern</button></div><div class="panel"><h3>📻 MALVO.RADIO</h3><p>https://malvo-eu-radio.ethiodeploy.app</p><p>Stream: https://stream.laut.fm/vexorahost</p><p class="muted">Bei Fragen wende dich bitte an das Radio-Team.</p></div></section></main><script>
+DJ_PORTAL_HTML = r"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MALVO.EU RADIO – DJ Portal</title>
+<style>:root{color-scheme:dark;--bg:#090b16;--panel:#12172a;--line:#27304b;--text:#f4f6ff;--muted:#aab2ca;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 55%);color:var(--text);font:16px Arial,sans-serif}header{padding:24px 6%;border-bottom:1px solid var(--line)}main{max-width:850px;margin:35px auto;padding:0 18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin:14px 0}input{width:100%;padding:12px;margin:7px 0 15px;border-radius:8px;border:1px solid var(--line);background:#090e20;color:white}label{color:var(--muted);font-size:13px}button{padding:11px 16px;border:0;border-radius:9px;background:var(--accent);color:white;cursor:pointer}.muted{color:var(--muted)}.hidden{display:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.item{padding:14px;background:#0b1021;border-radius:10px}</style></head><body><header><h1>🎧 MALVO.EU RADIO – DJ Portal</h1><span class="muted">Dein persönlicher Bereich</span></header><main><p id="notice" class="muted"></p><section id="login" class="panel"><h2>DJ-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button onclick="login()">Anmelden</button></section><section id="portal" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 id="welcome">Willkommen!</h2><button onclick="logout()">Abmelden</button></div><p class="muted">Hier findest du deine persönlichen DJ- und Sendeinformationen.</p><div class="grid"><div class="item"><small class="muted">DJ-Name</small><h3 id="djName"></h3></div><div class="item"><small class="muted">Musikrichtung</small><h3 id="style"></h3></div><div class="item"><small class="muted">Sendetag</small><h3 id="day"></h3></div><div class="item"><small class="muted">Sendezeit</small><h3 id="time"></h3></div></div><p id="email" class="muted"></p></div><div class="panel"><h3>🔐 Passwort ändern</h3><label>Aktuelles Passwort</label><input id="oldPassword" type="password"><label>Neues Passwort (mindestens 14 Zeichen)</label><input id="newPassword" type="password"><button onclick="changePassword()">Passwort ändern</button></div><div class="panel"><h3>📻 MALVO.EU RADIO</h3><p>https://malvo.eu</p><p>Stream: https://stream.laut.fm/vexorahost</p><p class="muted">Bei Fragen wende dich bitte an das Radio-Team.</p></div></section></main><script>
 let csrf='';async function token(){let r=await fetch('/api/dj/csrf');let d=await r.json();csrf=d.csrf_token}async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}function msg(t){notice.textContent=t}function show(d){login.classList.add('hidden');portal.classList.remove('hidden');welcome.textContent='Willkommen, '+d.display_name+'!';djName.textContent=d.display_name;style.textContent=d.music_style||'Nicht angegeben';day.textContent=d.show_day||'Noch offen';time.textContent=d.show_time||'Noch offen';email.textContent=d.email||''}async function login(){try{await token();let d=await api('/api/dj/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});password.value='';show(d.dj);msg('Erfolgreich angemeldet.')}catch(e){msg(e.message)}}async function logout(){try{await api('/api/dj/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}async function changePassword(){try{await api('/api/dj/password',{method:'POST',body:JSON.stringify({old_password:oldPassword.value,new_password:newPassword.value})});oldPassword.value='';newPassword.value='';msg('Passwort erfolgreich geändert.')}catch(e){msg(e.message)}}(async()=>{try{await token();let r=await fetch('/api/dj/me');let d=await r.json();if(d.authenticated)show(d.dj)}catch(e){msg(e.message)}})();</script></body></html>"""
 
 @app.get("/dj")
@@ -803,7 +803,7 @@ def public_radio_status():
             row = cur.fetchone()
     last_seen = now_iso(row["created_at"]) if row else None
     online = bool(row and (datetime.now() - row["created_at"].replace(tzinfo=None)).total_seconds() < 120)
-    return jsonify(radio_name=settings.get("radio_name", "MALVO.RADIO"),
+    return jsonify(radio_name=settings.get("radio_name", "MALVO.EU RADIO"),
                    stream_url=settings.get("stream_url", ""), description=settings.get("radio_description", ""),
                    bot_online=online, bot_last_seen=last_seen)
 
