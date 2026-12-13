@@ -7,6 +7,5 @@ Flask-WTF>=1.2,<2
 argon2-cffi>=23,<26
 Flask-Limiter>=3,<5
 python-dotenv>=1,<2
-requests>=2.32,<3
 PyMySQL>=1.1,<2
 gunicorn>=23,<26
