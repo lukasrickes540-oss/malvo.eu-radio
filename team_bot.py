@@ -1,10 +1,14 @@
 """MALVO Team-Bot integration for the existing Flask admin backend."""
+import logging
 import os
 import threading
+import traceback
 from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import requests
+
+log = logging.getLogger("malvo-team-bot")
 
 API_BASE = os.environ.get("MALVO_API_URL", "https://malvo.eu/api/v1").rstrip("/")
 GATEWAY_URL = os.environ.get("MALVO_GATEWAY_URL", "https://malvo.eu/bot").rstrip("/")
@@ -64,7 +68,7 @@ def _save_event(db, event_name, data):
                 )
     except Exception:
         # Logging darf den Gateway-Thread nicht beenden.
-        pass
+        log.exception("Gateway-Ereignis konnte nicht in der Datenbank gespeichert werden.")
 
 
 def _gateway_worker(db):
@@ -128,11 +132,13 @@ def _gateway_worker(db):
             except Exception as exc:
                 _gateway_connected = False
                 _gateway_error = str(exc)[:300]
+                log.exception("Gateway-Verbindung fehlgeschlagen: %s", exc)
                 import time
                 time.sleep(10)
     except Exception as exc:
         _gateway_connected = False
         _gateway_error = str(exc)[:300]
+        log.error("Gateway-Start fehlgeschlagen:\n%s", traceback.format_exc())
 
 
 def register_team_bot(app, db, admin_required, csrf_required, json_body, audit, current_user):
