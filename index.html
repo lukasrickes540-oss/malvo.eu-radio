@@ -35,9 +35,10 @@
     .login svg{width:20px}
     .hero{min-height:520px;position:relative;overflow:hidden;padding-top:78px;
       background:
-        radial-gradient(circle at 72% 43%,rgba(82,35,178,.32),transparent 26%),
-        linear-gradient(90deg,rgba(8,9,34,.98) 0%,rgba(8,9,34,.86) 48%,rgba(8,9,34,.58) 100%),
-        linear-gradient(135deg,#17143a,#090b24 70%);
+        radial-gradient(ellipse at 76% 45%,rgba(128,28,230,.38),transparent 34%),
+        radial-gradient(ellipse at 58% 100%,rgba(202,23,180,.20),transparent 34%),
+        linear-gradient(90deg,rgba(8,9,34,.99) 0%,rgba(8,9,34,.91) 42%,rgba(8,9,34,.62) 100%),
+        linear-gradient(135deg,#211044,#090b24 72%);
     }
     .hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,#090b24)}
     .hero-grid{min-height:442px;display:grid;grid-template-columns:58% 42%;align-items:center;position:relative;z-index:2}
@@ -45,7 +46,7 @@
     .hero h1{font-size:72px;line-height:.94;margin:0 0 10px;letter-spacing:-4px;font-weight:800}
     .hero h1 span{display:block;background:linear-gradient(90deg,#9a21df,#ec25b9);-webkit-background-clip:text;color:transparent;margin-top:12px;font-size:48px;letter-spacing:-2.6px}
     .hero p{max-width:520px;font-size:21px;line-height:1.38;color:#f2f0fa;margin:22px 0 24px}
-    .studio{position:absolute;right:4%;bottom:18px;width:430px;height:390px;opacity:.88}
+    .studio{position:absolute;right:4%;bottom:18px;width:430px;height:390px;opacity:.96;filter:drop-shadow(0 18px 34px rgba(111,25,220,.22))}
     .studio:before{content:"";position:absolute;right:-100px;bottom:72px;width:360px;height:240px;border-radius:20px;
       background:repeating-linear-gradient(90deg,rgba(74,42,160,.18) 0 28px,rgba(179,28,190,.12) 28px 32px),
       linear-gradient(135deg,#21104d,#090b24)}
@@ -90,13 +91,18 @@
     .mini-bars i:nth-child(1){height:14px}.mini-bars i:nth-child(2){height:22px}.mini-bars i:nth-child(3){height:28px}.mini-bars i:nth-child(4){height:18px}.mini-bars i:nth-child(5){height:34px}.mini-bars i:nth-child(6){height:20px}.mini-bars i:nth-child(7){height:27px}
     .dj{display:flex;align-items:center;gap:10px}.dj-icon{width:42px;height:42px;border-radius:50%;background:#dce3ff;color:#0c1534;display:grid;place-items:center}
     .mobile-toggle{display:none}
+    .site-footer{border-top:1px solid var(--line);background:#080a20;padding:28px 0;color:#aaa8c2;font-size:13px}
+    .footer-inner{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    .footer-brand{color:#fff;font-weight:800;font-size:16px}
+    .footer-links{display:flex;gap:20px;flex-wrap:wrap}
+    .footer-links a:hover{color:#d65be9}
     @media(max-width:900px){
       .container{width:min(100% - 32px,1180px)}.navlinks{display:none}.topbar,.nav{height:68px}.brand strong{font-size:24px}.brand small{font-size:11px}.brand-icon{width:48px;height:48px}.login{height:44px}.hero-grid{grid-template-columns:62% 38%}.hero h1{font-size:58px}.hero h1 span{font-size:38px}.hero p{font-size:17px}.quick-grid{grid-template-columns:repeat(2,1fr);height:auto;padding:18px 0}.quick-item{padding:12px}.show-row{grid-template-columns:78px 1fr 140px}.dj{display:none}
       .studio{right:-5%;transform:scale(.82);transform-origin:right bottom}
     }
     @media(max-width:620px){
       .brand small{display:none}.brand strong{font-size:21px}.brand-icon{transform:scale(.78);transform-origin:left center;width:42px}.login{font-size:13px;padding:0 13px}.hero{min-height:590px}.hero-grid{display:block}.hero-copy{padding-top:95px}.hero h1{font-size:48px}.hero h1 span{font-size:31px}.hero p{font-size:16px;max-width:390px}.listen{height:56px}.quick-grid{grid-template-columns:1fr}.quick-item{border-right:0;border-bottom:1px solid var(--line);min-height:82px}.show-row{grid-template-columns:72px 1fr}.mini-bars{display:none}.section-title h2{font-size:21px}
-      .studio{display:none}
+      .studio{display:none}.footer-inner{align-items:flex-start;flex-direction:column}.footer-links{gap:14px}
     }
   </style>
 </head>
@@ -160,8 +166,16 @@
       </div>
     </section>
   </main>
+  <footer class="site-footer" id="kontakt">
+    <div class="container footer-inner">
+      <div><div class="footer-brand">Sol Radio</div><div>Deine Musik. Dein Radio.</div></div>
+      <nav class="footer-links" aria-label="Footer-Navigation"><a href="#programm">Programm</a><a href="#team">DJ-Team</a><a href="#charts">Charts</a><a href="/admin">Admin-Login</a></nav>
+      <div>© <span id="year"></span> Sol Radio · Mit Liebe zur Musik.</div>
+    </div>
+  </footer>
 
   <script>
+    document.getElementById('year').textContent=new Date().getFullYear();
     const audio=document.getElementById('audio');
     const button=document.getElementById('listen');
     const icon=document.getElementById('play-icon');
