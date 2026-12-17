@@ -229,6 +229,22 @@ def init_db():
                     INDEX idx_dj_active (active)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS dj_schedule (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    dj_id BIGINT NOT NULL,
+                    title VARCHAR(180) NOT NULL,
+                    description TEXT NULL,
+                    starts_at DATETIME NOT NULL,
+                    ends_at DATETIME NOT NULL,
+                    created_by VARCHAR(80) NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_schedule_start (starts_at),
+                    INDEX idx_schedule_dj (dj_id),
+                    CONSTRAINT fk_schedule_dj FOREIGN KEY (dj_id)
+                        REFERENCES dj_accounts(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
             cur.execute(
                 "INSERT IGNORE INTO moderators (username,password_hash,role) VALUES (%s,%s,'admin')",
                 (ADMIN_USERNAME, admin_hash)
@@ -767,6 +783,78 @@ def admin_delete_dj(dj_id):
 # =========================================================
 # HÖRERWÜNSCHE & BOT TOKEN
 # =========================================================
+
+@app.get("/api/admin/schedule")
+@admin_required
+def admin_list_schedule():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT s.id,s.dj_id,s.title,s.description,s.starts_at,s.ends_at,d.display_name AS dj_name
+                           FROM dj_schedule s JOIN dj_accounts d ON d.id=s.dj_id
+                           ORDER BY s.starts_at ASC LIMIT 500""")
+            rows=cur.fetchall()
+    for row in rows:
+        row["starts_at"]=now_iso(row["starts_at"])
+        row["ends_at"]=now_iso(row["ends_at"])
+    return jsonify(items=rows)
+
+
+@app.post("/api/admin/schedule")
+@admin_required
+@csrf_required
+@limiter.limit("30 per hour")
+def admin_create_schedule():
+    data=json_body()
+    try:
+        dj_id=int(data.get("dj_id"))
+        title=str(data.get("title","")).strip()[:180]
+        description=str(data.get("description","")).strip()[:2000]
+        starts=datetime.fromisoformat(str(data.get("starts_at","")).replace("Z","+00:00")).replace(tzinfo=None)
+        ends=datetime.fromisoformat(str(data.get("ends_at","")).replace("Z","+00:00")).replace(tzinfo=None)
+    except (TypeError,ValueError):
+        return jsonify(error="Bitte DJ sowie gültige Start- und Endzeiten angeben."),400
+    if len(title)<2 or ends<=starts:
+        return jsonify(error="Titel ist zu kurz oder das Ende liegt nicht nach dem Beginn."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM dj_accounts WHERE id=%s AND active=1",(dj_id,))
+            if not cur.fetchone():
+                return jsonify(error="Aktiver DJ wurde nicht gefunden."),404
+            cur.execute("INSERT INTO dj_schedule (dj_id,title,description,starts_at,ends_at,created_by) VALUES (%s,%s,%s,%s,%s,%s)",
+                        (dj_id,title,description,starts,ends,current_user()))
+            item_id=cur.lastrowid
+    audit(current_user(),"schedule_created",f"Sendung {title} (ID {item_id})")
+    return jsonify(ok=True,id=item_id),201
+
+
+@app.delete("/api/admin/schedule/<int:item_id>")
+@admin_required
+@csrf_required
+def admin_delete_schedule(item_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM dj_schedule WHERE id=%s",(item_id,))
+            changed=cur.rowcount
+    if not changed:
+        return jsonify(error="Sendetermin nicht gefunden."),404
+    audit(current_user(),"schedule_deleted",f"Sendetermin {item_id}")
+    return jsonify(ok=True)
+
+
+@app.get("/api/dj/schedule")
+@dj_required
+def dj_own_schedule():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,title,description,starts_at,ends_at FROM dj_schedule
+                           WHERE dj_id=%s AND ends_at>=NOW() ORDER BY starts_at ASC LIMIT 100""",
+                        (session["dj_id"],))
+            rows=cur.fetchall()
+    for row in rows:
+        row["starts_at"]=now_iso(row["starts_at"])
+        row["ends_at"]=now_iso(row["ends_at"])
+    return jsonify(items=rows)
+
 
 @app.post("/api/radio/wishes")
 @limiter.limit("5 per hour")
