@@ -29,30 +29,129 @@
 @media(max-width:560px){.wrap{width:min(100% - 28px,1120px)}.nav{height:66px}.brand{font-size:16px}.navactions .btn{padding:9px 11px;font-size:12px}.hero h1{font-size:45px}.lead{font-size:16px}.player-card{grid-template-columns:58px 1fr auto;padding:14px;gap:12px}.cover{width:58px;height:58px}.play{width:45px;height:45px}.volume input{width:72px}.grid,.form-grid{grid-template-columns:1fr}.section{padding:58px 0}.section-head{align-items:flex-start;flex-direction:column}.community{padding:24px}.list-item{align-items:flex-start;flex-direction:column}}
 .radio-bot{right:14px;bottom:14px}
 </style>
+<style>
+:root{--bg:#080711;--panel:#12101f;--panel2:#1a172b;--line:#2b2442;--muted:#b0abc0;--accent:#a51cff}
+h1,h2,h3,.brand,.track-title,.feature-card strong{font-family:Arial,Helvetica,sans-serif}
+body{background:radial-gradient(ellipse at 50% -20%,#20103a 0,transparent 42%),#080711}
+.wrap{width:min(1600px,calc(100% - 128px))}
+.topbar{background:rgba(8,7,17,.92);border-color:#201932}
+.nav{height:88px}
+.brand{gap:15px;font-size:21px}
+.brandmark{width:58px;height:58px;border:0;border-radius:0;background:none;font-size:0}
+.brandmark svg{width:58px;height:58px;stroke:#f6f1ff;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.navlinks{gap:clamp(16px,3vw,42px);font-size:15px;color:#e3deed}
+.navlinks a{transition:color .2s}
+.navlinks a:hover{color:#d66aff}
+.nav-live{display:inline-flex;align-items:center;gap:8px;padding:10px 22px;background:linear-gradient(110deg,#8e08df,#bf24ea);border-radius:999px;color:#fff!important;box-shadow:0 0 25px #a51cff5c}
+.nav-live .dot{background:white;box-shadow:0 0 12px white}
+.navactions .btn{border-radius:999px;background:transparent;color:#fff;border:2px solid #c23bea;padding:10px 24px}
+.btn{border-radius:14px;background:linear-gradient(110deg,#8f08df,#c024e9);border:0;color:#fff;box-shadow:0 10px 30px #8e0de933}
+.btn:hover{background:linear-gradient(110deg,#a51cff,#d132f0)}
+.btn.secondary{background:#171426;border:1px solid #39304f;color:#eee8fa}
+.hero{position:relative;overflow:hidden;padding:62px 0 48px;min-height:510px;background:radial-gradient(ellipse at 72% 45%,#35106b 0,transparent 35%),radial-gradient(ellipse at 92% 10%,#711ca7 0,transparent 32%),linear-gradient(100deg,#0b0716 0%,#111022 55%,#090713 100%);border-bottom:1px solid #392052}
+.hero:after{content:"";position:absolute;inset:auto 0 0;height:100px;opacity:.5;background:linear-gradient(0deg,#a51cff55,transparent 80%);pointer-events:none}
+.hero-grid{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,.92fr) minmax(400px,1.08fr);align-items:center;gap:20px}
+.hero-copy{position:relative;z-index:2}
+.eyebrow{border:1px solid #54316e;background:#160e24;color:#e4d9f5;letter-spacing:.05em}
+.listener-count{color:#fff}
+.dot{background:#db38ff;box-shadow:0 0 14px #bd22ff}
+.hero h1{font-family:Arial,Helvetica,sans-serif;font-size:clamp(64px,8.7vw,118px);line-height:.91;letter-spacing:-.07em;margin:28px 0 8px;max-width:740px}
+.hero h1 span{color:#bd42f5}
+.hero .lead{font:700 clamp(25px,3.2vw,43px)/1.12 Arial,Helvetica,sans-serif;color:#ce4aff;max-width:700px;margin:12px 0 18px}
+.hero-description{max-width:480px;color:#d4cedf;font-size:18px;line-height:1.45;margin:0}
+.hero-actions{margin-top:24px}
+.hero-actions .btn{border-radius:999px;padding:17px 30px;font-size:16px}
+.player-card{max-width:590px;margin-top:24px;padding:14px 17px;border-radius:16px;border-color:#514067;background:linear-gradient(110deg,#1b1427dd,#0f0d19e8);grid-template-columns:58px 1fr auto;gap:14px;box-shadow:0 12px 45px #05030d88}
+.studio-scene .player-card{position:absolute;z-index:5;left:16px;right:16px;bottom:12px;width:auto;max-width:none;margin:0;padding:12px 14px}
+.cover{width:58px;height:58px;border-radius:12px;background:linear-gradient(145deg,#6221a0,#171022);border-color:#7741a0}
+.player-card .kicker{color:#ce8bff}
+.track-title{font-size:16px}
+.play{background:linear-gradient(145deg,#b928f1,#750bd3);color:#fff;box-shadow:0 0 22px #ac20f65c}
+.volume input{accent-color:#ba3af1}
+.studio-scene{position:relative;isolation:isolate;height:420px;overflow:hidden;border-radius:26px;background:radial-gradient(ellipse at 53% 40%,#4c197c 0,transparent 33%),linear-gradient(115deg,#161024,#251044 47%,#080712 100%);box-shadow:inset 0 0 90px #07050d,0 28px 70px #03020a88}
+.studio-scene:before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(90deg,transparent 0 12%,#c02bff0b 12.2% 12.5%,transparent 12.8% 24%),linear-gradient(115deg,transparent 28%,#aa24ff32 29%,transparent 31%,transparent 58%,#7128dc50 59%,transparent 62%)}
+.studio-light{position:absolute;width:420px;height:420px;left:8%;top:-20%;background:#a40dff22;filter:blur(70px);border-radius:50%}
+.on-air-sign{position:absolute;right:5%;top:13%;padding:12px 18px;border:4px solid #ff3046;border-radius:9px;color:#ff3046;background:#220710;font:800 clamp(18px,2vw,28px) 'Space Grotesk';letter-spacing:.06em;text-shadow:0 0 18px #ff1537;box-shadow:0 0 30px #ff123644,inset 0 0 20px #ff154322;transform:rotate(-3deg)}
+.mic{position:absolute;left:47%;top:9%;width:112px;height:235px;transform:translateX(-50%);border-radius:58px 58px 42px 42px;background:repeating-linear-gradient(0deg,#272231 0 5px,#635875 6px,#15121e 9px),linear-gradient(90deg,#282332,#b3a5bd 22%,#251c37 42%,#9f88c3 58%,#16131e 82%,#463957);border:5px solid #7e718f;box-shadow:0 0 38px #8e30f777,inset 0 0 25px #08070b;z-index:2}
+.mic:before{content:"";position:absolute;left:50%;bottom:-102px;width:9px;height:105px;background:linear-gradient(90deg,#514765,#b4a7c3,#211b2c);transform:translateX(-50%)}
+.mic:after{content:"";position:absolute;left:50%;bottom:-108px;width:148px;height:11px;border-radius:50%;background:#71657e;transform:translateX(-50%);box-shadow:0 18px 0 -3px #4c4259}
+.mic-ring{position:absolute;left:50%;top:58%;width:150px;height:34px;border:8px solid #776a86;border-radius:50%;transform:translateX(-50%);z-index:3;box-shadow:0 0 13px #a53fff77}
+.mic-arm{position:absolute;width:170px;height:9px;left:50%;top:64%;background:#655675;transform:translateX(-50%) rotate(18deg);transform-origin:left center;z-index:1}
+.equalizer{position:absolute;z-index:4;bottom:0;left:0;right:0;height:104px;display:flex;align-items:end;justify-content:space-around;gap:5px;opacity:.62;mask-image:linear-gradient(0deg,#000 20%,transparent 100%)}
+.equalizer i{display:block;width:clamp(3px,.5vw,7px);height:var(--bar);background:linear-gradient(0deg,#8e11e9,#e252ff);border-radius:5px 5px 0 0;box-shadow:0 0 12px #bc32ff}
+.section{padding:68px 0;border-top:1px solid #20172f}
+.feature-strip{padding:22px 0 8px;border:0;background:linear-gradient(180deg,#100d1c,#0b0913)}
+.feature-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.feature-card{display:flex;align-items:center;gap:18px;min-height:102px;padding:19px 22px;border:1px solid #211c32;border-radius:19px;background:linear-gradient(135deg,#181526,#12101d);transition:transform .2s,border-color .2s}
+.feature-card:hover{transform:translateY(-3px);border-color:#7735a4}
+.feature-card .feature-icon{color:#a735f2;font-size:34px;line-height:1;min-width:42px;text-align:center;text-shadow:0 0 16px #a51cff66}
+.feature-card strong{display:block;font:700 16px Arial,Helvetica,sans-serif;margin-bottom:2px}
+.feature-card span{color:#aaa4b9;font-size:13px}
+.section-head{align-items:center}
+.section h2{font-family:Arial,Helvetica,sans-serif;font-size:clamp(29px,4vw,40px);letter-spacing:-.045em}
+.kicker{color:#c777f0}
+.schedule-head h2{position:relative;padding-left:17px}
+.schedule-head h2:before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:5px;border-radius:9px;background:#a627f3;box-shadow:0 0 15px #a51cff}
+.schedule-list{gap:12px}
+.list-item{min-height:88px;padding:16px 21px;border-color:#302642;background:linear-gradient(100deg,#171323,#12101c);border-radius:18px}
+.list-item:first-child{background:radial-gradient(ellipse at 55% 100%,#7a10bf55,transparent 50%),linear-gradient(100deg,#191426,#171125);border-color:#50366b}
+.schedule-badge{display:inline-block;margin-bottom:4px;padding:4px 11px;background:#8e12db;border-radius:7px;color:white;font-size:11px;font-weight:800;letter-spacing:.04em}
+.grid{gap:18px}
+.card,.form-card,.community{background:linear-gradient(145deg,#171426,#100e1a);border-color:#29223a;border-radius:18px}
+.card:hover{border-color:#714195}
+.card-icon{border-color:#39264e;background:#21152e;color:#b43cff}
+.form-card{box-shadow:0 18px 55px #03020a55}
+input,textarea,select{border-color:#332a45;background:#0d0a15}
+.notice{background:#202a24}
+.community{border-color:#4b286b}
+.bot-toggle,.bot-composer button{background:linear-gradient(145deg,#b928f1,#750bd3);color:white}
+.bot-panel{border-color:#4b3561;background:#100d19}
+.bot-message.user{background:#9e1fe4;color:#fff}
+.bot-message.assistant{background:#1b1727;border-color:#3a2f4d}
+.footer{border-color:#241b33}
+.charts-list{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.chart-track{display:flex;align-items:center;gap:15px;padding:16px;border:1px solid #2d2340;border-radius:16px;background:#14111f}
+.chart-rank{color:#ad39ed;font:700 23px 'Space Grotesk';min-width:28px}
+.chart-track strong{display:block;font-size:15px}
+.chart-track small{color:#aaa4b9}
+@media(max-width:900px){.wrap{width:min(100% - 40px,1440px)}.navlinks{gap:14px}.hero-grid{grid-template-columns:1fr 1fr}.studio-scene{height:370px}.feature-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:650px){.wrap{width:calc(100% - 28px)}.nav{height:70px}.brand{font-size:16px}.brandmark,.brandmark svg{width:44px;height:44px}.navlinks{display:none}.navactions .btn{padding:8px 17px}.hero{padding:38px 0 30px}.hero-grid{grid-template-columns:1fr;gap:25px}.hero h1{font-size:clamp(57px,16vw,86px);margin-top:21px}.hero .lead{font-size:27px}.hero-description{font-size:16px}.studio-scene{height:340px;grid-row:2}.studio-scene .player-card{left:8px;right:8px;bottom:8px;padding:8px;grid-template-columns:42px 1fr auto}.mic{width:83px;height:190px;top:9%}.mic:before{bottom:-77px;height:80px}.mic:after{bottom:-84px;width:118px}.mic-ring{width:119px;height:28px}.on-air-sign{right:5%;top:10%;font-size:16px;padding:8px 11px}.feature-grid{grid-template-columns:1fr 1fr;gap:9px}.feature-card{min-height:90px;padding:12px;gap:10px}.feature-card .feature-icon{font-size:26px;min-width:30px}.feature-card strong{font-size:13px}.feature-card span{font-size:11px}.section{padding:48px 0}.section-head{align-items:flex-start;flex-direction:column}.charts-list{grid-template-columns:1fr}.player-card{grid-template-columns:48px 1fr auto;padding:12px}.cover{width:48px;height:48px}.play{width:46px;height:46px}.volume input{width:74px}.grid,.form-grid{grid-template-columns:1fr}.list-item{align-items:flex-start;flex-wrap:wrap}.community{padding:24px}}
+</style>
 </head>
 <body>
 <header class="topbar"><div class="wrap nav">
-<a class="brand" href="#"><span class="brandmark">M</span><span>MALVO.EU RADIO</span></a>
-<nav class="navlinks"><a href="#radio">Radio</a><a href="#djs">DJs</a><a href="#sendeplan">Sendeplan</a><a href="#news">News</a><a href="#community">Community</a></nav>
-<div class="navactions"><a class="btn" href="/admin">Admin</a></div>
+<a class="brand" href="#"><span class="brandmark" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M12 34v-4a20 20 0 0 1 40 0v4"/><path d="M12 31H8a4 4 0 0 0-4 4v13a4 4 0 0 0 4 4h6V31zm40 0h4a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4h-6V31z"/><path d="M22 30v17m7-25v29m7-22v16m7-25v29"/></svg></span><span>MALVO.EU RADIO</span></a>
+<nav class="navlinks"><a class="nav-live" href="#radio"><span class="dot"></span> Live</a><a href="#sendeplan">Programm</a><a href="#djs">DJ-Team</a><a href="#charts">Charts</a><a href="#wunschbox">Kontakt</a></nav>
+<div class="navactions"><a class="btn" href="/admin">Login</a></div>
 </div></header>
 <main>
-<section class="hero" id="radio"><div class="wrap">
-<div class="eyebrow"><span class="dot"></span> Dein Webradio · 24/7 <span class="listener-count" id="listener-count" aria-live="polite">Hörer: –</span></div>
-<h1>DEIN SOUND.<br><span>DEIN MOMENT.</span></h1>
-<p class="lead">Willkommen bei MALVO.EU RADIO. Schalte ein, entdecke neue Musik und werde Teil unserer Radio-Community.</p>
-<div class="hero-actions"><button class="btn" id="hero-play">▶ Jetzt live hören</button><a class="btn secondary" href="#sendeplan">Sendeplan ansehen</a></div>
+<section class="hero" id="radio"><div class="wrap hero-grid"><div class="hero-copy">
+<div class="eyebrow"><span class="dot"></span> Live · 24/7 <span class="listener-count" id="listener-count" aria-live="polite">Hörer: –</span></div>
+<h1>MALVO.EU<br><span>RADIO</span></h1>
+<p class="lead">Deine Musik. Dein Radio.</p>
+<p class="hero-description">24/7 – Die besten Hits, gute Laune und echte Leidenschaft für Musik.</p>
+<div class="hero-actions"><button class="btn" id="hero-play">▶ &nbsp; Jetzt live hören &nbsp; ▮▮▮</button></div>
+</div><div class="studio-scene"><div class="studio-light" aria-hidden="true"></div><div class="on-air-sign" aria-hidden="true">ON AIR</div><div class="mic" aria-hidden="true"></div><div class="mic-arm" aria-hidden="true"></div><div class="mic-ring" aria-hidden="true"></div><div class="equalizer" id="hero-equalizer" aria-hidden="true"></div>
 <div class="player-card">
 <div class="cover" id="cover">♫</div>
 <div><div class="kicker">MALVO.EU RADIO · LIVE STREAM</div><div class="track-title" id="song-title">MALVO.EU RADIO</div><div class="track-meta" id="song-artist">Dein Sound. Dein Moment.</div><div class="volume">Lautstärke <input id="volume" type="range" min="0" max="1" step=".01" value=".8"><span id="volume-label">80%</span></div></div>
 <button class="play" id="play" aria-label="Radio starten">▶</button>
 </div>
 <audio id="radio-audio" preload="none"></audio>
+</div></div></section>
+
+<section class="section feature-strip"><div class="wrap feature-grid">
+<a class="feature-card" href="#charts"><span class="feature-icon">♫</span><span><strong>Top Hits</strong><span>Aktuelle Charts & Klassiker</span></span></a>
+<a class="feature-card" href="#djs"><span class="feature-icon">♟</span><span><strong>Unser DJ-Team</strong><span>Leidenschaftliche Moderatoren</span></span></a>
+<a class="feature-card" href="#sendeplan"><span class="feature-icon">▦</span><span><strong>Programm</strong><span>Vielfältig & abwechslungsreich</span></span></a>
+<a class="feature-card" href="#community"><span class="feature-icon">♡</span><span><strong>Community</strong><span>Hör uns. Sei dabei!</span></span></a>
 </div></section>
 
-<section class="section" id="djs"><div class="wrap"><div class="section-head"><div><div class="kicker">Die Stimmen am Mikrofon</div><h2>Unsere DJs</h2><p class="section-desc">Lerne die Menschen hinter deinem Lieblingssound kennen.</p></div><a class="btn secondary" href="#bewerbung">DJ werden</a></div><div id="dj-list" class="grid"><div class="empty">DJ-Profile werden geladen …</div></div></div></section>
+<section class="section" id="sendeplan"><div class="wrap"><div class="section-head schedule-head"><div><div class="kicker">Wann läuft was?</div><h2>Jetzt im Programm</h2><p class="section-desc">Die nächsten Sendungen und Live-Shows auf einen Blick.</p></div><a class="btn secondary" href="#programm">Alle Sendungen anzeigen →</a></div><div id="programm"><div id="schedule-list" class="list"><div class="empty">Sendeplan wird geladen …</div></div></div></div></section>
 
-<section class="section" id="sendeplan"><div class="wrap"><div class="section-head"><div><div class="kicker">Wann läuft was?</div><h2>Der Sendeplan</h2><p class="section-desc">Alle kommenden Sendungen und Live-Shows auf einen Blick.</p></div></div><div id="schedule-list" class="list"><div class="empty">Sendeplan wird geladen …</div></div></div></section>
+<section class="section" id="djs"><div class="wrap"><div class="section-head"><div><div class="kicker">Die Stimmen am Mikrofon</div><h2>Unser DJ-Team</h2><p class="section-desc">Lerne die Menschen hinter deinem Lieblingssound kennen.</p></div><a class="btn secondary" href="#bewerbung">DJ werden</a></div><div id="dj-list" class="grid"><div class="empty">DJ-Profile werden geladen …</div></div></div></section>
+
+<section class="section" id="charts"><div class="wrap"><div class="section-head"><div><div class="kicker">Der Sound läuft</div><h2>Zuletzt gespielt</h2><p class="section-desc">Die letzten Titel direkt aus dem MALVO.EU RADIO Stream.</p></div></div><div class="charts-list" id="charts-list"><div class="empty">Titel werden geladen …</div></div></div></section>
 
 <section class="section" id="wunschbox"><div class="wrap"><div class="section-head"><div><div class="kicker">Du bestimmst den Sound</div><h2>Deine Wunschbox</h2><p class="section-desc">Welcher Song darf bei MALVO.EU RADIO nicht fehlen? Schick uns deinen Musikwunsch.</p></div></div>
 <form id="wish-form" class="form-card"><div class="notice" id="wish-notice"></div><div class="form-grid"><div><label for="wish-name">Dein Name / Nickname</label><input id="wish-name" maxlength="100" placeholder="Wie dürfen wir dich nennen?"></div><div><label for="wish-artist">Interpret</label><input id="wish-artist" maxlength="180" placeholder="Interpret"></div></div><label for="wish-title">Songtitel *</label><input id="wish-title" required maxlength="180" placeholder="Welchen Song wünschst du dir?"><label for="wish-message">Gruß oder Nachricht (optional)</label><textarea id="wish-message" maxlength="500" placeholder="Deine Grüße an die Moderation …"></textarea><button class="btn" type="submit" id="wish-submit">Wunsch senden</button></form>
@@ -93,10 +192,11 @@ volume.addEventListener('input',()=>{audio.volume=Number(volume.value);volumeLab
 document.getElementById('year').textContent=new Date().getFullYear();
 function notice(id,msg){const el=document.getElementById(id);el.textContent=msg;el.style.display='block';}
 async function loadTrack(){try{const r=await fetch(API+'/current_song');if(!r.ok)return;const s=await r.json();document.getElementById('song-title').textContent=s.title||'MALVO.EU RADIO';document.getElementById('song-artist').textContent=(s.artist&&s.artist.name)||'Jetzt im Stream';if(s.artist&&(s.artist.image||s.artist.thumb)){const im=document.createElement('img');im.src=s.artist.image||s.artist.thumb;im.alt='';im.style='width:100%;height:100%;object-fit:cover;border-radius:12px';const c=document.getElementById('cover');c.replaceChildren(im);}}catch(e){console.warn('Song-Metadaten nicht verfügbar',e);}}
-async function loadRadioSettings(){try{const r=await fetch('/api/site/radio');if(!r.ok)throw Error('Radio-Einstellungen nicht verfügbar');const s=await r.json();if(s.stream_url){STREAM=s.stream_url;const streamUrl=new URL(STREAM);if(streamUrl.hostname==='stream.laut.fm'||streamUrl.hostname==='laut.fm'){const station=streamUrl.pathname.split('/').filter(Boolean)[0];if(station)API='https://api.laut.fm/station/'+encodeURIComponent(station);}}if(s.radio_name)document.querySelector('.brand span:last-child').textContent=s.radio_name;loadTrack();}catch(e){console.warn('Radio-Einstellungen nicht verfügbar',e);loadTrack();}}
+async function loadCharts(){const box=document.getElementById('charts-list');try{const r=await fetch(API+'/last_songs');if(!r.ok)throw Error('Chart-Daten nicht verfügbar');const data=await r.json();const songs=Array.isArray(data)?data:(Array.isArray(data.last_songs)?data.last_songs:[]);if(!songs.length){box.innerHTML='<div class="empty">Zurzeit sind keine Titel verfügbar.</div>';return;}box.replaceChildren();songs.slice(0,6).forEach((song,index)=>{const item=document.createElement('article');item.className='chart-track';const rank=document.createElement('span');rank.className='chart-rank';rank.textContent=String(index+1).padStart(2,'0');const info=document.createElement('div');const title=document.createElement('strong');title.textContent=song.title||song.song?.title||'Unbekannter Titel';const artist=document.createElement('small');const name=song.artist?.name||song.song?.artist?.name||song.artist||'';artist.textContent=name;info.append(title,artist);item.append(rank,info);box.append(item);});}catch(e){box.innerHTML='<div class="empty">Die Titelliste ist gerade nicht verfügbar.</div>';console.warn('laut.fm Titelliste nicht verfügbar',e);}}
+async function loadRadioSettings(){try{const r=await fetch('/api/site/radio');if(!r.ok)throw Error('Radio-Einstellungen nicht verfügbar');const s=await r.json();if(s.stream_url){STREAM=s.stream_url;const streamUrl=new URL(STREAM);if(streamUrl.hostname==='stream.laut.fm'||streamUrl.hostname==='laut.fm'){const station=streamUrl.pathname.split('/').filter(Boolean)[0];if(station)API='https://api.laut.fm/station/'+encodeURIComponent(station);}}if(s.radio_name)document.querySelector('.brand span:last-child').textContent=s.radio_name;loadTrack();loadCharts();}catch(e){console.warn('Radio-Einstellungen nicht verfügbar',e);loadTrack();loadCharts();}}
 async function loadListenerCount(){const label=document.getElementById('listener-count');try{const r=await fetch('/api/site/listeners');const d=await r.json();if(!r.ok||!d.available)throw Error(d.error||'Hörerzahl nicht verfügbar');label.textContent=d.count+' hören gerade';}catch(e){label.textContent='Hörerzahl nicht verfügbar';}}
 async function loadDjs(){const box=document.getElementById('dj-list');try{const r=await fetch('/api/site/djs');if(!r.ok)throw Error();const d=await r.json();if(!d.djs||!d.djs.length){box.innerHTML='<div class="empty">Unsere DJ-Profile werden bald hier vorgestellt.</div>';return;}box.replaceChildren();d.djs.forEach(x=>{const card=document.createElement('article');card.className='card';const icon=document.createElement('div');icon.className='card-icon';icon.textContent='♫';const title=document.createElement('h3');title.textContent=x.display_name;const p=document.createElement('p');p.textContent=[x.music_style,x.show_day,x.show_time].filter(Boolean).join(' · ')||'MALVO.EU RADIO DJ';if(x.bio){const b=document.createElement('p');b.textContent=x.bio;b.style.marginTop='10px';card.append(icon,title,p,b);}else card.append(icon,title,p);box.append(card);});}catch(e){box.innerHTML='<div class="empty">DJ-Profile konnten gerade nicht geladen werden.</div>';}}
-async function loadSchedule(){const box=document.getElementById('schedule-list');try{const r=await fetch('/api/site/schedule');if(!r.ok)throw Error();const d=await r.json();if(!d.items||!d.items.length){box.innerHTML='<div class="empty">Aktuell sind noch keine Sendungen eingetragen.</div>';return;}box.replaceChildren();d.items.forEach(x=>{const row=document.createElement('div');row.className='list-item';const left=document.createElement('div');const title=document.createElement('strong');title.textContent=x.title;const sub=document.createElement('small');sub.textContent=x.dj_name||'MALVO.EU RADIO';left.append(title,sub);const time=document.createElement('div');time.style='color:#c3ccd8;font-size:13px;text-align:right';time.textContent=new Date(x.starts_at).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});row.append(left,time);box.append(row);});}catch(e){box.innerHTML='<div class="empty">Der Sendeplan konnte gerade nicht geladen werden.</div>';}}
+async function loadSchedule(){const box=document.getElementById('schedule-list');try{const r=await fetch('/api/site/schedule');if(!r.ok)throw Error();const d=await r.json();if(!d.items||!d.items.length){box.innerHTML='<div class="empty">Aktuell sind noch keine Sendungen eingetragen.</div>';return;}box.replaceChildren();d.items.forEach((x,index)=>{const row=document.createElement('div');row.className='list-item';const left=document.createElement('div');if(index===0){const badge=document.createElement('span');badge.className='schedule-badge';badge.textContent='ALS NÄCHSTES';left.append(badge);}const title=document.createElement('strong');title.textContent=x.title;const sub=document.createElement('small');sub.textContent=x.dj_name||'MALVO.EU RADIO';left.append(title,sub);const time=document.createElement('div');time.style='color:#d8d1e4;font-size:13px;text-align:right';time.textContent=new Date(x.starts_at).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'});row.append(left,time);box.append(row);});}catch(e){box.innerHTML='<div class="empty">Der Sendeplan konnte gerade nicht geladen werden.</div>';}}
 document.getElementById('wish-form').addEventListener('submit',async e=>{e.preventDefault();const btn=document.getElementById('wish-submit');btn.disabled=true;try{const r=await fetch('/api/radio/wishes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requester:document.getElementById('wish-name').value,song_title:document.getElementById('wish-title').value,artist:document.getElementById('wish-artist').value,message:document.getElementById('wish-message').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Wunsch konnte nicht gesendet werden.');e.target.reset();notice('wish-notice','Danke! Dein Musikwunsch ist bei der Moderation angekommen.');}catch(err){notice('wish-notice',err.message);}finally{btn.disabled=false;}});
 document.getElementById('application-form').addEventListener('submit',async e=>{e.preventDefault();const btn=document.getElementById('app-submit');btn.disabled=true;try{const r=await fetch('/api/site/dj-application',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('app-name').value,email:document.getElementById('app-email').value,music_style:document.getElementById('app-style').value,availability:document.getElementById('app-availability').value,experience:document.getElementById('app-experience').value,message:document.getElementById('app-message').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Bewerbung konnte nicht gesendet werden.');e.target.reset();notice('application-notice','Vielen Dank! Deine DJ-Bewerbung wurde erfolgreich übermittelt.');}catch(err){notice('application-notice',err.message);}finally{btn.disabled=false;}});
 const radioBot=document.getElementById('radio-bot');
@@ -113,6 +213,7 @@ const typing=document.createElement('div');typing.className='bot-message assista
 try{const r=await fetch('/api/site/bot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const d=await r.json();typing.textContent=d.reply||d.error||'Ich konnte keine Antwort erzeugen.';}catch(err){typing.textContent='Der Assistent ist gerade nicht erreichbar.';}messages.scrollTop=messages.scrollHeight;
 });
 async function loadNews(){try{const r=await fetch('/api/site/public-settings');if(!r.ok)return;const s=await r.json();if(s.announcement){const first=document.querySelector('#news-list article');if(first){const title=first.querySelector('h3');const body=first.querySelector('p');title.textContent='Aktuelle Mitteilung';body.textContent=s.announcement;}}}catch(e){console.warn('Website-Mitteilung nicht verfügbar',e);}}
+const equalizer=document.getElementById('hero-equalizer');for(let i=0;i<64;i++){const bar=document.createElement('i');bar.style.setProperty('--bar',(18+((i*37)%77))+'px');equalizer.append(bar);}
 loadRadioSettings();loadListenerCount();loadDjs();loadSchedule();loadNews();setInterval(loadTrack,20000);setInterval(loadListenerCount,60000);setInterval(loadSchedule,60000);setInterval(loadNews,60000);
 })();
 </script>
