@@ -30,10 +30,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "be2c1ffa881d4628d6bcfb9fb6fbe8e6bae11bfe9e89b889587ee71c75232589").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2009!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 if not SECRET_KEY:
@@ -231,7 +231,6 @@ def init_db():
             """)
             ensure_column(cur, "dj_accounts", "bio", "TEXT NULL")
             cur.execute("""
-                CREATE TABLE IF NOT EXISTS dj_schedule            cur.execute("""
                 CREATE TABLE IF NOT EXISTS dj_schedule (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     dj_id BIGINT NOT NULL,
