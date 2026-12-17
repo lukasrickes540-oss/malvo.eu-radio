@@ -2,12 +2,12 @@
 import os
 import threading
 from datetime import datetime, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import requests
 
-API_BASE = "https://malvo.eu/api/v1"
-GATEWAY_URL = "https://malvo.eu"
+API_BASE = os.environ.get("MALVO_API_URL", "https://malvo.eu/api/v1").rstrip("/")
+GATEWAY_URL = os.environ.get("MALVO_GATEWAY_URL", "https://malvo.eu/bot").rstrip("/")
 USER_AGENT = "MALVO.EU-RADIO-TeamBot (https://malvo.eu, 1.0)"
 _gateway_started = False
 _gateway_lock = threading.Lock()
@@ -38,7 +38,11 @@ def _request(path, method="GET", body=None):
     except ValueError:
         data = {"error": "MALVO hat keine gültige JSON-Antwort gesendet."}
     if not response.ok:
-        raise RuntimeError(data.get("error") or "MALVO API-Fehler: HTTP " + str(response.status_code))
+        detail = data.get("error") or data.get("message") or data.get("code")
+        code = data.get("code")
+        if code and detail and code not in str(detail):
+            detail = str(detail) + " (" + str(code) + ")"
+        raise RuntimeError(str(detail or "MALVO API-Fehler") + " – HTTP " + str(response.status_code))
     return data
 
 
@@ -108,11 +112,14 @@ def _gateway_worker(db):
                 _save_event(db, event_name, data if isinstance(data, dict) else {})
             client.on(name, handler, namespace="/bot")
 
+        gateway = urlsplit(GATEWAY_URL)
+        gateway_origin = f"{gateway.scheme}://{gateway.netloc}"
+        gateway_namespace = gateway.path.rstrip("/") or "/"
         while True:
             try:
                 client.connect(
-                    GATEWAY_URL,
-                    namespaces=["/bot"],
+                    gateway_origin,
+                    namespaces=[gateway_namespace],
                     auth={"token": _token()},
                     transports=["websocket", "polling"],
                     wait_timeout=20,
