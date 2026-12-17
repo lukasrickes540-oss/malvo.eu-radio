@@ -1,81 +1,74 @@
-MALVO.EU RADIO – SICHERHEITS-STARTER
-===================================
+MALVO.EU RADIO
+==============
 
-Enthalten
----------
-- index.html: deine Radio-Oberfläche mit beibehaltenem Neon-/Dark-Design.
-- app.py: Flask-Server für Login, Logout, Session-Prüfung und Bot-Relay.
-- Argon2id-Passworthashes (keine Klartext-Passwörter in HTML/JavaScript).
-- Serverseitige Sessions (Flask-Session, Dateispeicher), HttpOnly-/SameSite-Cookie.
-- CSRF-Token für Login, Logout und Bot-Events.
-- Login- und Bot-Event-Limits.
-- Bot-Webhook-URL und Bot-Token kommen ausschließlich aus der Server-.env.
-- Bot-Events werden serverseitig an einen fest konfigurierten Webhook gesendet.
+DATEN
+-----
+DJ-Konten, Admin-Konten, Sendeplan, Musikwünsche, Bewerbungen und
+Website-Einstellungen werden in der konfigurierten MySQL-Datenbank gespeichert.
+Die Wunschbox sendet an /api/radio/wishes; neue Wünsche erscheinen anschließend
+im Adminbereich unter „Musikwünsche“. Ohne erreichbare MySQL-Datenbank startet
+das Backend nicht.
+Radio-Name und Stream-URL werden im Adminbereich gespeichert. Bei laut.fm zeigt
+die Website außerdem die aktuelle Hörerzahl aus der laut.fm-Station-API an;
+wenn diese Statistik nicht erreichbar ist, wird keine geschätzte Zahl angezeigt.
 
-WICHTIGER UMFANGSHINWEIS
------------------------
-Das ist eine abgesicherte erste Server-Stufe, noch keine vollständige Migration
-aller Radio-Daten. Studio-Status, Wunschliste und Sendeplan werden in dieser
-Version weiterhin lokal im Browser (localStorage) gehalten. Sie sind damit noch
-nicht zentral zwischen Geräten synchronisiert und sollten nicht als dauerhafte,
-serverseitig geschützte Datenbank betrachtet werden. Die nächste Ausbaustufe ist,
-diese drei Datenbereiche in SQLite-API-Endpunkte zu verschieben und öffentliche
-Wünsche serverseitig zu validieren und zu speichern.
-
-INSTALLATION (Windows)
-----------------------
-1. Python 3.11 oder neuer installieren.
-2. Diesen Ordner auf den Server/PC kopieren.
-3. Im Ordner ein Terminal öffnen.
-4. Virtuelle Umgebung erstellen und aktivieren:
+EINRICHTUNG
+-----------
+1. Python 3.11 oder neuer installieren und Abhängigkeiten installieren:
 
    py -m venv .venv
    .venv\Scripts\activate
    py -m pip install -r requirements.txt
 
-5. .env.example nach .env kopieren:
+2. .env.example nach .env kopieren und mindestens diese Werte setzen:
 
-   copy .env.example .env
+   SECRET_KEY             zufälliger Wert mit mindestens 32 Zeichen
+   DATABASE_URL           mysql://BENUTZER:PASSWORT@HOST:3306/DATENBANK
+   MALVO_ADMIN_USERNAME   gewünschter Admin-Login
+   MALVO_ADMIN_PASSWORD   Startpasswort mit mindestens 14 Zeichen
 
-6. In .env SECRET_KEY durch einen zufälligen, langen Wert ersetzen. Zum Erzeugen:
-
+   SECRET_KEY erzeugen:
    py -c "import secrets; print(secrets.token_urlsafe(48))"
 
-7. Moderator-Konto anlegen (Passwort wird verdeckt abgefragt):
+3. Für lokalen Betrieb über http://127.0.0.1:5000 in .env setzen:
 
-   flask --app app create-admin
+   APP_ENV=development
+   SESSION_COOKIE_SECURE=false
 
-8. Lokal starten:
+   Im Produktivbetrieb ausschließlich HTTPS verwenden und
+   SESSION_COOKIE_SECURE=true setzen.
+
+4. Starten:
 
    py app.py
 
-9. Im Browser öffnen: http://127.0.0.1:5000
+Beim ersten Start wird das Admin-Konto mit den konfigurierten Zugangsdaten
+angelegt. Spätere Änderungen an MALVO_ADMIN_PASSWORD ändern ein bestehendes
+Passwort aus Sicherheitsgründen nicht automatisch. Zum Zurücksetzen:
 
-BOT-ANBINDUNG
--------------
-- MALVO_BOT_WEBHOOK_URL muss auf den tatsächlichen REST-Webhook deines Bots zeigen.
-- MALVO_BOT_TOKEN ist das Geheimnis, das dein Bot-Webhook erwartet.
-- Die konkrete URL und das erwartete JSON-Schema müssen zu deinem bestehenden
-  MALVO-Bot passen. Diese Angaben waren aus der HTML-Datei allein nicht belegbar.
-- Das Bot-Relay akzeptiert nur malvo.radio.ping, malvo.radio.onair,
-  malvo.radio.wish, malvo.radio.track und malvo.radio.sync.
+   flask --app app reset-admin-password
 
-PRODUKTIONSBETRIEB
-------------------
-- Ausschließlich hinter HTTPS betreiben (Reverse Proxy wie nginx/Caddy).
-- APP_ENV=production und SESSION_COOKIE_SECURE=true setzen.
-- SECRET_KEY und Bot-Token niemals committen, teilen oder im Frontend ablegen.
-- Bestehende, zuvor im Browser gespeicherte Bot-Tokens widerrufen/rotieren.
-- Für den produktiven Betrieb zusätzlich Backups, Monitoring und Updates einrichten.
-- Nicht mit dem Flask-Entwicklungsserver öffentlich ins Internet stellen; Gunicorn
-  verwenden, z. B.:
+Der Befehl fragt das neue Passwort verdeckt ab. Danach unter /admin anmelden,
+DJ-Konten und Support-Konten anlegen. Support-Konten können sich ebenfalls
+unter /admin anmelden und dort ausschließlich Musikwünsche ansehen sowie
+Support-Tickets beantworten und verwalten. Benutzerverwaltung, DJs, Sendeplan,
+Website-Einstellungen, API-Schlüssel, Team-Bot und Backups bleiben dem
+Haupt-Admin vorbehalten. DJs melden sich unter /dj an.
 
-  gunicorn --workers 2 --bind 127.0.0.1:8000 app:app
+BOT
+---
+Der optionale Team-Bot benötigt MALVO_BOT_API_URL und MALVO_BOT_TOKEN in der
+Server-.env. Die API-URL muss die von team_bot.py verwendeten Endpunkte
+/status, /guilds/<id>/channels und /channels/<id>/messages bereitstellen.
+Ohne Bot-Konfiguration bleibt der Radio-Assistent auf der Website weiterhin
+verfügbar; er beantwortet allgemeine Fragen zu Radio, Sendeplan, Wunschbox und
+DJ-Bewerbungen.
 
-SICHERHEITSHINWEIS
-------------------
-Der bisherige Demo-Zugang moderator / malvo2026 wurde aus der Oberfläche und dem
-JavaScript entfernt. Falls dieses Passwort irgendwo produktiv verwendet wurde,
-bitte sofort ändern. Die alte Bot-Konfiguration mit Browser-Token wird beim Laden
-entfernt; ein bereits offengelegter Bot-Token muss trotzdem auf dem Bot-Server
-widerrufen und neu erstellt werden.
+PRODUKTION
+----------
+Nicht den Flask-Entwicklungsserver öffentlich bereitstellen. Beispiel:
+
+   gunicorn --workers 2 --bind 127.0.0.1:8000 app:app
+
+SECRET_KEY, Datenbankpasswort und Bot-Token gehören ausschließlich in
+geschützte Umgebungsvariablen und dürfen nicht in Git eingecheckt werden.
