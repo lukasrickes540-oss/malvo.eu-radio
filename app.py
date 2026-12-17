@@ -1253,8 +1253,15 @@ def server_error(_error):
 # =========================================================
 # MALVO TEAM BOT API / GATEWAY
 # =========================================================
-from team_bot import register_team_bot
-register_team_bot(app, db, admin_required, csrf_required, json_body, audit, current_user)
+# The optional team_bot.py module is not present in every deployment.
+# Keep the radio website and admin backend bootable if it is unavailable.
+try:
+    from team_bot import register_team_bot
+    register_team_bot(app, db, admin_required, csrf_required, json_body, audit, current_user)
+except ModuleNotFoundError as exc:
+    if exc.name != "team_bot":
+        raise
+    app.logger.warning("Team-Bot deaktiviert: team_bot.py wurde nicht gefunden.")
 
 
 if __name__ == "__main__":
