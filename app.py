@@ -1085,8 +1085,8 @@ def public_dj_application():
     if len(name) < 2 or "@" not in email or len(email) > 190 or len(style) < 2:
         return jsonify(error="Bitte Name, gültige E-Mail-Adresse und Musikrichtung angeben."), 400
     details = (
-        f"Name: {name}\\nE-Mail: {email}\\nMusikrichtung: {style}\\n"
-        f"Erfahrung: {experience or 'Keine Angabe'}\\nVerfügbarkeit: {availability or 'Keine Angabe'}\\n"
+        f"Name: {name}\nE-Mail: {email}\nMusikrichtung: {style}\n"
+        f"Erfahrung: {experience or 'Keine Angabe'}\nVerfügbarkeit: {availability or 'Keine Angabe'}\n"
         f"Nachricht: {message or 'Keine weitere Nachricht'}"
     )
     with db() as conn:
