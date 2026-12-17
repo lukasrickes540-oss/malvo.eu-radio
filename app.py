@@ -381,7 +381,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 <nav>
 <button class="tab active" data-tab="dashboard">Übersicht</button><button class="tab" data-tab="users">Benutzer</button>
 <button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="djs">DJs</button><button class="tab" data-tab="schedule">Sendeplan</button><button class="tab" data-tab="wishes">Musikwünsche</button><button class="tab" data-tab="tickets">Support</button>
-<button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
+<button class="tab" data-tab="teamBot">🤖 Team-Bot</button><button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
 <button class="tab" data-tab="security">Sicherheit</button><button class="tab" data-tab="backup">Backups</button>
 </nav>
 <div id="dashboard" class="page">
@@ -403,6 +403,14 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;bor
 <div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
 </div>
 <div id="tickets" class="page hidden"><div class="panel"><h2>Support-System</h2><div id="ticketList"></div></div></div>
+<div id="teamBot" class="page hidden">
+<div class="panel"><h2>🤖 MALVO Team-Bot</h2><p class="muted">Verbindung zur offiziellen MALVO-API. Das Bot-Token bleibt ausschließlich auf dem Server.</p>
+<div class="grid"><div class="panel">Gateway<div class="stat" id="teamBotGateway">Prüfe …</div></div><div class="panel">Bot-Konto<div class="stat" id="teamBotName">–</div></div><div class="panel">Server<div class="stat" id="teamBotGuildCount">–</div></div></div>
+<p id="teamBotStatus" class="muted">Status wird geladen …</p><button class="primary" onclick="loadTeamBot()">Verbindung prüfen</button></div>
+<div class="panel"><h3>Server & Kanäle</h3><label>Server</label><select id="teamBotGuild" onchange="loadTeamBotChannels()"><option value="">Server laden …</option></select><label>Kanal</label><select id="teamBotChannel"><option value="">Zuerst Server wählen</option></select></div>
+<div class="panel"><h3>Nachricht senden</h3><label>Nachricht</label><textarea id="teamBotMessage" maxlength="4000" placeholder="Nachricht an den ausgewählten MALVO-Kanal …"></textarea><button class="primary" onclick="sendTeamBotMessage()">Nachricht senden</button></div>
+<div class="panel"><h3>Letzte Gateway-Ereignisse</h3><div id="teamBotEvents" class="muted">Noch keine Ereignisse empfangen.</div></div>
+</div>
 <div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
 <div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
 <div id="security" class="page hidden"><div class="panel"><h2>Sicherheit & Protokoll</h2><p class="muted">Passwörter werden mit Argon2 gehasht. Sitzungen sind HTTP-only und CSRF-geschützt.</p><div id="auditList"></div></div></div>
@@ -418,6 +426,10 @@ async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
 async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),schedule(),wishes(),tickets(),website(),keys(),audit()])}
+async function loadTeamBot(){try{const d=await api('/api/admin/team-bot/status');teamBotGateway.textContent=d.gateway?'Verbunden':'Nicht verbunden';teamBotName.textContent=d.bot?.username||'–';teamBotGuildCount.textContent=String(d.guild_count??'–');teamBotStatus.textContent=d.message||'Status geladen.';teamBotGuild.innerHTML='<option value="">Server auswählen</option>'+(d.guilds||[]).map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('');teamBotEvents.innerHTML=(d.events||[]).map(x=>'<p>'+esc(x.created_at)+' · '+esc(x.event_name)+' · '+esc(x.summary)+'</p>').join('')||'Noch keine Gateway-Ereignisse empfangen.';}catch(e){teamBotStatus.textContent=e.message;teamBotGateway.textContent='Fehler';}}
+async function loadTeamBotChannels(){try{const id=teamBotGuild.value;if(!id)return;const d=await api('/api/admin/team-bot/guilds/'+encodeURIComponent(id)+'/channels');teamBotChannel.innerHTML='<option value="">Kanal auswählen</option>'+(d.channels||[]).filter(c=>c.type==='text'||c.type===0||!c.type).map(c=>'<option value="'+esc(c.id)+'">#'+esc(c.name)+'</option>').join('');}catch(e){note(e.message)}}
+async function sendTeamBotMessage(){try{if(!teamBotChannel.value)throw Error('Bitte zuerst einen Kanal auswählen.');if(!teamBotMessage.value.trim())throw Error('Bitte eine Nachricht eingeben.');await api('/api/admin/team-bot/messages',{method:'POST',body:JSON.stringify({channel_id:teamBotChannel.value,content:teamBotMessage.value})});teamBotMessage.value='';note('Nachricht wurde an MALVO übermittelt.')}catch(e){note(e.message)}}
+
 async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
 async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.role}</td><td>${u.created_at||''}</td><td>${u.role==='admin'?'Admin':'<button class="danger" onclick="delUser('+JSON.stringify(u.username)+')">Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -1237,6 +1249,13 @@ def server_error(_error):
 # =========================================================
 # START
 # =========================================================
+
+# =========================================================
+# MALVO TEAM BOT API / GATEWAY
+# =========================================================
+from team_bot import register_team_bot
+register_team_bot(app, db, admin_required, csrf_required, json_body, audit, current_user)
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
