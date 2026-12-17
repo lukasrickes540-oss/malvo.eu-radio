@@ -1135,7 +1135,7 @@ def admin_audit():
 @admin_required
 def admin_backup():
     tables = ["moderators", "dj_accounts", "radio_settings", "site_settings", "support_tickets",
-              "radio_wishes", "api_keys", "audit_logs"]
+              "radio_wishes", "api_keys", "dj_schedule", "audit_logs"]
     export = {"created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
     with db() as conn:
         with conn.cursor() as cur:
