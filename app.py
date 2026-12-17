@@ -30,10 +30,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "8c2e649332d080917dfadc656a4b2bc5046e2513645a30450c234dd011fcf2d0").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 if not SECRET_KEY:
@@ -1044,6 +1044,60 @@ def public_site_settings():
 # =========================================================
 # API KEY MANAGEMENT
 # =========================================================
+
+@app.get("/api/site/djs")
+def public_dj_profiles():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,display_name,music_style,show_day,show_time,bio
+                           FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
+            rows = cur.fetchall()
+    return jsonify(djs=rows)
+
+
+@app.get("/api/site/schedule")
+def public_radio_schedule():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT s.id,s.title,s.description,s.starts_at,s.ends_at,
+                                  d.display_name AS dj_name
+                           FROM dj_schedule s
+                           JOIN dj_accounts d ON d.id=s.dj_id
+                           WHERE d.active=1 AND s.ends_at>=NOW()
+                           ORDER BY s.starts_at ASC LIMIT 100""")
+            rows = cur.fetchall()
+    for row in rows:
+        row["starts_at"] = now_iso(row["starts_at"])
+        row["ends_at"] = now_iso(row["ends_at"])
+    return jsonify(items=rows)
+
+
+@app.post("/api/site/dj-application")
+@limiter.limit("3 per hour")
+def public_dj_application():
+    data = json_body()
+    name = str(data.get("name", "")).strip()[:120]
+    email = str(data.get("email", "")).strip()[:190]
+    style = str(data.get("music_style", "")).strip()[:160]
+    experience = str(data.get("experience", "")).strip()[:1000]
+    availability = str(data.get("availability", "")).strip()[:500]
+    message = str(data.get("message", "")).strip()[:3000]
+    if len(name) < 2 or "@" not in email or len(email) > 190 or len(style) < 2:
+        return jsonify(error="Bitte Name, gültige E-Mail-Adresse und Musikrichtung angeben."), 400
+    details = (
+        f"Name: {name}\\nE-Mail: {email}\\nMusikrichtung: {style}\\n"
+        f"Erfahrung: {experience or 'Keine Angabe'}\\nVerfügbarkeit: {availability or 'Keine Angabe'}\\n"
+        f"Nachricht: {message or 'Keine weitere Nachricht'}"
+    )
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO support_tickets
+                           (subject,message,created_by,priority)
+                           VALUES (%s,%s,%s,'normal')""",
+                        (f"DJ-Bewerbung: {name}", details, f"Website: {name}"))
+            application_id = cur.lastrowid
+    return jsonify(ok=True, application_id=application_id), 201
+
 
 @app.get("/api/admin/api-keys")
 @admin_required
