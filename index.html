@@ -62,7 +62,7 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 #msg{font-size:14px;min-height:20px}.ok{color:var(--cyan)}.err{color:#ff7a90}
 #ann{display:none;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;background:var(--card);color:var(--soft)}
 footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:24px;font-size:14px;color:var(--mute)}
-footer div{display:flex;gap:18px}
+footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}.footer-links{justify-content:center}.footer-legal{width:100%;justify-content:center;padding-top:10px;border-top:1px solid var(--line);font-weight:700}.footer-legal a{color:var(--accent)}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{from{opacity:1}to{opacity:.45}}
 @media(max-width:900px){.hero{grid-template-columns:1fr}.art{height:340px;order:-1}.cover{margin-right:-50px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
@@ -95,7 +95,7 @@ footer div{display:flex;gap:18px}
 <label>Titel &amp; Interpret<input id="w1" type="text" maxlength="180" required autocomplete="off"></label>
 <label>Dein Name<input id="w2" type="text" maxlength="100" autocomplete="nickname"></label>
 <button type="submit" id="wbtn">Wunsch senden</button><div id="msg" role="status"></div></form></section>
-<footer><span>© MALVO.EU RADIO · Live gesendet vom DJ-Pult</span><div><a href="/impressum">Impressum</a><a href="/dj">DJ-Login</a><a href="/admin">Admin</a></div></footer>
+<footer class="site-footer"><span>© MALVO.EU RADIO · Live gesendet vom DJ-Pult</span><div class="footer-links"><a href="/dj">DJ-Login</a><a href="/admin">Admin</a></div><div class="footer-legal"><a href="/impressum">Impressum</a></div></footer>
 </div>
 <script>
 (() => {
