@@ -509,6 +509,11 @@ def index():
     return send_from_directory(BASE_DIR, "index.html")
 
 
+@app.get("/impressum")
+def impressum():
+    return send_from_directory(BASE_DIR, "impressum.html")
+
+
 @app.get("/health")
 def health():
     try:
