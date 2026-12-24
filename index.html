@@ -1,4 +1,47 @@
+
+Hier ist die komplette index.js mit integrierten Team-Portal-Codes:
+
+**
+
+index.js
+
+
+**
+
+Was drin ist
+Bei diesen Aktionen wird automatisch ein individueller /team-Code erzeugt und gesendet:
+
+Aktion	Wann
+!dj-add @user	nach DJ-Eintrag
+!team @user	nach Team-Rolle
+HTTP /dj-role.json	externe DJ-Vergabe
+Redehilfe → DJ	nach Rollenvergabe
+!teamcode @user	manuell durch Team/Admin
+
+
+Zustellung: erst DM (sendDirectMessage), sonst Kanal (TEAM_CODE_CHANNEL_ID oder aktueller Kanal).
+
+Bot-.env ergänzen
+Properties
+
+RADIO_API_BASE=https://malvo-eu-radio.ethiodeploy.app
+RADIO_BOT_API_KEY=dein-langer-geheimwert-min-24-zeichen
+TEAM_CODE_CHANNEL_ID=optional-fallback-kanal-id
+# TEAM_PORTAL_CODES=false   # zum Abschalten
+Radio (EthioDeploy) – gleicher Key
+Properties
+
+TEAM_BOT_API_KEY=dein-langer-geheimwert-min-24-zeichen
+RADIO_PUBLIC_URL=https://malvo-eu-radio.ethiodeploy.app
+Plus die zuvor geänderten Dateien app.py und team.html auf dem Radio-Server.
+
+Deploy
+index.js beim Bot ersetzen
+Bot-.env wie oben
+Bot neu starten
+Test: !teamcode @deinUser → DM/Kanal mit Link + Code → /team öffnen und Code eingeben
 <!DOCTYPE html>
+
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -350,7 +393,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   updateNewYearScreen();
   setInterval(updateNewYearScreen,10000);
 
-  const STATION = 'vexorahost', STREAM = `https://stream.laut.fm/${STATION}`, API = `https://api.laut.fm/station/${STATION}`;
+  const STATION = 'vexorahost', STREAM = https://stream.laut.fm/${STATION}, API = https://api.laut.fm/station/${STATION};
   const $ = id => document.getElementById(id);
   const audio = new Audio(); audio.preload = 'none';
   let playing = false, cur = {title: '', artist: ''};
@@ -364,7 +407,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   }
   function toggle() {
     if (playing) { audio.pause(); audio.removeAttribute('src'); audio.load(); setPlaying(false); return; }
-    audio.src = `${STREAM}?t=${Date.now()}`;
+    audio.src = ${STREAM}?t=${Date.now()};
     audio.play().then(() => setPlaying(true)).catch(() => { setPlaying(false); $('state').textContent = 'STREAM NICHT ERREICHBAR'; });
   }
   $('play').onclick = toggle;
@@ -385,11 +428,11 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   const hhmm = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}); };
   async function loadNow() {
     try {
-      const d = await (await fetch(`${API}/current_song`)).json();
+      const d = await (await fetch${API}/current_song)).json();
       const t = d.title || 'Unbekannter Titel', a = d.artist && d.artist.name ? d.artist.name : (d.artist || 'malvo.eu radio');
       if (t !== cur.title) {
         cur = {title: t, artist: a}; $('title').textContent = t; $('artist').textContent = a;
-        document.title = `${a} – ${t} | malvo.eu radio`;
+        document.title = ${a} – ${t} | malvo.eu radio;
         if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({title: t, artist: a, album: 'malvo.eu radio'});
         loadSongs();
       }
@@ -398,7 +441,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   async function loadSongs() {
     const box = $('songs');
     try {
-      const list = await (await fetch(`${API}/last_songs`)).json();
+      const list = await (await fetch${API}/last_songs)).json();
       box.replaceChildren(row('LIVE', cur.title || '–', cur.artist || '', 'jetzt', true));
       list.slice(0, 7).forEach((s, i) => {
         const a = s.artist && s.artist.name ? s.artist.name : (s.artist || '');
@@ -417,7 +460,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
         const avatar = member.avatar_url ? el('img','team-avatar') : el('div','team-avatar');
         const name = String(member.display_name || 'MALVO DJ').trim();
         if (member.avatar_url) { avatar.src = member.avatar_url; avatar.alt = 'Profilbild von '+name; avatar.loading = 'lazy'; }
-        else { avatar.textContent = name.split(/\\s+/).slice(0,2).map(part => part.charAt(0)).join('').toUpperCase(); avatar.setAttribute('aria-hidden','true'); }
+        else { avatar.textContent = name.split(/\s+/).slice(0,2).map(part => part.charAt(0)).join('').toUpperCase(); avatar.setAttribute('aria-hidden','true'); }
         const info = el('div','team-info');
         info.append(el('b','',name));
         info.append(el('span','',member.music_style || 'MALVO.EU RADIO DJ'));
@@ -436,8 +479,8 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
       box.replaceChildren(...items.slice(0, 10).map((s, i) => {
         const st = new Date(s.starts_at), en = new Date(s.ends_at), c = el('div', 'day' + (i === 0 ? ' first' : ''));
         const day = st.toLocaleDateString('de-DE', {weekday: 'long', day: '2-digit', month: '2-digit'}).toUpperCase();
-        c.append(el('small', '', day), el('b', '', s.title || 'Live-Show'), el('span', '', `${hhmm(st)}–${hhmm(en)} Uhr`));
-        if (s.dj_name) c.append(el('span', '', `mit ${s.dj_name}`)); return c;
+        c.append(el('small', '', day), el('b', '', s.title || 'Live-Show'), el('span', '', ${hhmm(st)}–${hhmm(en)} Uhr));
+        if (s.dj_name) c.append(el('span', '', mit ${s.dj_name})); return c;
       }));
     } catch (e) { box.replaceChildren(el('div', 'empty', 'Sendeplan gerade nicht verfügbar.')); }
   }
@@ -494,7 +537,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
     rocket.style.setProperty('--fly-distance', distance + 'px');
 
     const flyDuration = 1.1 + Math.random() * 0.5;
-    rocket.style.animation = `rocket-fly ${flyDuration}s ease-out forwards`;
+    rocket.style.animation = rocket-fly ${flyDuration}s ease-out forwards;
 
     fwContainer.appendChild(rocket);
 
@@ -506,7 +549,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
       explosion.style.bottom = (8 - distance) + 'px';
 
       const explodeDuration = 1.6 + Math.random() * 0.6;
-      explosion.style.animation = `explode ${explodeDuration}s ease-out forwards`;
+      explosion.style.animation = explode ${explodeDuration}s ease-out forwards;
 
       fwContainer.appendChild(explosion);
 
@@ -528,6 +571,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   setInterval(loadNow, 15000); setInterval(loadSchedule, 300000);
 })();
 </script>
+
 <script id="malvo-scroll-motion">
 (() => {
   const targets = document.querySelectorAll(
@@ -552,5 +596,250 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   });
 })();
 </script>
+
 </body>
 </html>
+
+Deine Startseite ist im Kern in Ordnung – der Link Team → /team passt zum neuen Portal.
+
+Fehler in deinem JS (wichtig)
+An mehreren Stellen fehlt die Klammer bei fetch:
+
+Falsch:
+
+JavaScript
+
+await (await fetch`${API}/current_song`)).json()
+await (await fetch`${API}/last_songs`)).json()
+Richtig:
+
+JavaScript
+
+await (await fetch(`${API}/current_song`)).json()
+await (await fetch(`${API}/last_songs`)).json()
+Ohne die Klammern um das Template bricht der Stream-Titel und die Titelliste ab.
+
+Was schon gut ist
+Nav: <a href="/team">Team</a>
+Button: <a class="team-more" href="/team">Alle Teammitglieder ansehen →</a>
+Öffentliche Team-Karten laden weiter über /api/site/djs (ohne Code)
+Das geschützte Portal bleibt unter /team (mit Code)
+Was soll ich als Nächstes machen?
+
+Komplette index.html mit korrigierten fetch-Aufrufen speichern
+Auf der Startseite den Team-Bereich auch hinter den Code legen
+Etwas anderes an der Seite ändern (Design, Text, …)
+Schreib einfach 1, 2 oder was du brauchst.
+
+Komplette index.html mit korrigierten fetch-Aufrufen speichern
+Gespeichert:
+
+index.html
+
+
+Korrekturen
+fetch(\${API}/current_song`)` – Titel laden wieder
+fetch(\${API}/last_songs`)` – Titelliste laden wieder
+name.split(/\s+/) – Initialen beim Team-Avatar
+Neujahrs-Vollbild bis 06:00 am 01.01.2027 (wie im Kommentar beschrieben; vorher endete es um 00:05)
+Unverändert
+Weihnachts-/Neujahrsdesign, Countdown, Feuerwerk
+Team-Vorschau + Link /team
+Stream, Sendeplan, Wunschliste
+Datei auf den Radio-Server legen (neben app.py / team.html) und deployen.
+
+https://malvo-eu-radio.ethiodeploy.app/team dar müsen die sich an melden
+Stimmt – anmelden müssen sie. Auf dem Live-Server ist das aber noch nicht aktiv.
+
+Aktuell live
+https://malvo-eu-radio.ethiodeploy.app/team zeigt noch die alte, offene Team-Seite (ohne Code).
+
+/api/team/status → 404 (neue API fehlt)
+team.html auf dem Server ist noch die alte Version
+Die geschützte Version liegt bei uns in den Artifacts, ist aber noch nicht deployed.
+
+So soll es nach dem Deploy aussehen
+Nutzer öffnet /team
+Sieht Zugangscode eingeben (Anmeldung)
+Code vom Bot (nach !team / !dj-add / !teamcode) eingeben
+Erst dann Team-Bereich sichtbar
+Was du hochladen musst
+Datei	Zweck
+app.py	Session, Code-Prüfung, /api/team/*, /api/bot/team-codes
+team.html	Code-Eingabe + Team-Liste
+
+
+Env auf EthioDeploy:
+
+Properties
+
+TEAM_BOT_API_KEY=dein-langer-geheimwert
+RADIO_PUBLIC_URL=https://malvo-eu-radio.ethiodeploy.app
+Bot-.env (gleicher Key):
+
+Properties
+
+RADIO_API_BASE=https://malvo-eu-radio.ethiodeploy.app
+RADIO_BOT_API_KEY=dein-langer-geheimwert
+Danach Bot neu starten und Website neu deployen.
+
+Test nach dem Deploy
+/team → nur Code-Formular
+!teamcode @user im Bot → Code per DM/Kanal
+Code auf /team eingeben → Team sichtbar
+Dateien zum Hochladen:
+
+app.py
+
+
+·
+
+team.html
+
+
+
+
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
+37
+38
+39
+40
+41
+42
+43
+44
+45
+46
+47
+48
+49
+50
+51
+52
+53
+54
+55
+56
+57
+58
+59
+60
+61
+62
+63
+64
+65
+66
+67
+68
+69
+70
+71
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team-Portal | MALVO.EU RADIO</title>
+<meta name="description" content="Geschützter Team-Bereich von MALVO.EU RADIO.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0d14;--card:#151827;--line:#292e48;--text:#f5f6ff;--soft:#c5c9dc;--mute:#9299b5;--cyan:#35d8ff;--pink:#ff4fd8}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#20264a 0%,var(--bg) 62%);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif}
+.wrap{width:min(1120px,calc(100% - 36px));margin:auto;padding:28px 0 54px}
+header{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;padding:10px 0 24px;border-bottom:1px solid var(--line)}
+.logo{font-size:24px;font-weight:700;color:var(--text);text-decoration:none}.logo span{color:var(--pink)}
+.back{color:var(--cyan);text-decoration:none;font-weight:700}.back:hover{color:var(--pink)}
+.hero{text-align:center;padding:48px 12px 28px}
+.eyebrow{color:var(--cyan);font-size:12px;letter-spacing:3px;font-weight:700}
+h1{font-size:clamp(32px,6vw,56px);line-height:1.05;margin:14px 0}h1 span{color:var(--cyan)}
+.hero p{color:var(--soft);font-size:16px;line-height:1.55;margin:0 auto;max-width:560px}
+.gate{max-width:420px;margin:20px auto 40px;padding:28px 26px;background:linear-gradient(155deg,#171d32,#111624);border:1px solid #2a3554;border-radius:22px;box-shadow:0 22px 65px rgba(0,0,0,.38)}
+.gate label{display:block;margin:0 0 8px;font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:var(--mute)}
+.gate input{width:100%;padding:14px 15px;margin:0 0 14px;border-radius:12px;border:1px solid #3a4262;background:#0c0f1a;color:var(--text);font:inherit}
+.gate input:focus{outline:2px solid var(--cyan);outline-offset:1px}
+.gate button{width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--cyan),#1ab8d4);color:#0b0d14;font:700 1rem 'Space Grotesk',system-ui,sans-serif;cursor:pointer}
+.gate button:hover{filter:brightness(1.06)}
+.gate .hint{margin:14px 0 0;font-size:12px;color:var(--mute);text-align:center}
+#notice{min-height:1.2em;margin:0 0 12px;text-align:center;color:var(--pink);font-size:14px}
+.team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
+.team-card{display:flex;align-items:center;gap:18px;min-height:150px;padding:24px;background:linear-gradient(145deg,#191e32,#111522);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 40px #0003}
+.avatar{width:72px;height:72px;flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:linear-gradient(135deg,var(--cyan),var(--pink));color:#0b0d14;font-weight:700;font-size:22px;border:2px solid rgba(53,216,255,.35)}
+.info h2{margin:0 0 4px;font-size:1.15rem}
+.info .role{display:block;color:var(--cyan);font-size:.9rem;margin-bottom:4px}
+.info .detail{display:block;color:var(--mute);font-size:.85rem;margin-top:2px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.toolbar button{padding:10px 14px;border-radius:12px;border:1px solid #3a4262;background:#1b2036;color:var(--text);font:600 .9rem inherit;cursor:pointer}
+.toolbar button:hover{border-color:var(--cyan)}
+.status{color:var(--mute);text-align:center;padding:24px}
+.hidden{display:none!important}
+footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:24px;margin-top:40px;font-size:14px;color:var(--mute)}
+footer a{color:var(--cyan);text-decoration:none}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+  <a class="logo" href="/">malvo<span>.eu</span> radio</a>
+  <a class="back" href="/">← Zur Startseite</a>
+</header>
+
+<section id="gate-section">
+  <div class="hero">
+    <div class="eyebrow">GESCHÜTZTER BEREICH</div>
+    <h1>Team-<span>Portal</span></h1>
+    <p>Nur mit gültigem Zugangscode. Jeder Code kann einem anderen Team-Zugang zugeordnet sein.</p>
+  </div>
+  <div class="gate">
+    <p id="notice"></p>
+    <form id="gate-form" autocomplete="off">
+      <label for="team-code">Zugangscode</label>
+      <input id="team-code" name="code" type="password" minlength="6" maxlength="200" required placeholder="Code eingeben" autocomplete="current-password">
+      <button type="submit">🔓 Freischalten</button>
+    </form>
+    <p class="hint">Den Code erhältst du vom Radio-Team. Mehrere unterschiedliche Codes sind möglich.</p>
+  </div>
+</section>
+
+<section id="team-section" class="hidden">
+  <div class="hero" style="padding-bottom:12px">
+    <div class="eyebrow">DIE MENSCHEN HINTER DEM SOUND</div>
+    <h1>Unser <span>Team</span></h1>
+    <p>Willkommen im Team-Bereich. Zugang: <strong id="access-label">–</strong></p>
+Grok hat geantwortet
+Admin-Bereich Interner Serverfehler - Grok
