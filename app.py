@@ -36,6 +36,15 @@ ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
 ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
+# Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
+# Beispiel: TEAM_ACCESS_CODES=studio:Geheim123,gast:GastCode99
+TEAM_ACCESS_CODES_RAW = os.environ.get("TEAM_ACCESS_CODES", "").strip()
+TEAM_SESSION_HOURS = max(1, min(168, int(os.environ.get("TEAM_SESSION_HOURS", "12") or "12")))
+# Bot darf Team-Codes erzeugen und ausgeben (langer Zufallswert, nur serverseitig)
+TEAM_BOT_API_KEY = os.environ.get("TEAM_BOT_API_KEY", "").strip()
+RADIO_PUBLIC_URL = os.environ.get("RADIO_PUBLIC_URL", "https://malvo-eu-radio.ethiodeploy.app").rstrip("/")
+
+
 if not SECRET_KEY:
     raise RuntimeError("SECRET_KEY fehlt in den EthioDeploy Env Vars.")
 if len(SECRET_KEY) < 32:
@@ -232,6 +241,39 @@ def init_db():
             ensure_column(cur, "dj_accounts", "bio", "TEXT NULL")
             ensure_column(cur, "dj_accounts", "profile_image", "MEDIUMBLOB NULL")
             ensure_column(cur, "dj_accounts", "profile_image_mime", "VARCHAR(40) NULL")
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS team_access_codes (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    label VARCHAR(80) NOT NULL DEFAULT '',
+                    code_hash VARCHAR(255) NOT NULL,
+                    issued_to VARCHAR(120) NOT NULL DEFAULT '',
+                    active TINYINT(1) NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    last_used_at TIMESTAMP NULL,
+                    INDEX idx_team_code_active (active)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            ensure_column(cur, "team_access_codes", "issued_to", "VARCHAR(120) NOT NULL DEFAULT ''")
+            # Codes aus Env übernehmen (nur wenn noch keine existieren)
+            cur.execute("SELECT COUNT(*) AS n FROM team_access_codes")
+            if cur.fetchone()["n"] == 0 and TEAM_ACCESS_CODES_RAW:
+                for part in TEAM_ACCESS_CODES_RAW.split(","):
+                    part = part.strip()
+                    if not part:
+                        continue
+                    if ":" in part:
+                        label, code = part.split(":", 1)
+                    else:
+                        label, code = "Team", part
+                    label = label.strip()[:80] or "Team"
+                    code = code.strip()
+                    if len(code) < 6:
+                        continue
+                    cur.execute(
+                        "INSERT INTO team_access_codes (label, code_hash, active) VALUES (%s,%s,1)",
+                        (label, password_hasher.hash(code))
+                    )
+
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS dj_schedule (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -505,7 +547,7 @@ def admin_dashboard():
 
 @app.before_request
 def maintenance_gate():
-    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin"):
+    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin", "/team") or request.path.startswith("/api/team/") or request.path.startswith("/api/bot/"):
         return None
     if request.path.startswith("/api/admin/") and session.get("moderator") == ADMIN_USERNAME:
         return None
@@ -528,14 +570,214 @@ def index():
     return send_from_directory(BASE_DIR, "index.html")
 
 
+@app.get("/impressum")
+def impressum():
+    return send_from_directory(BASE_DIR, "impressum.html")
+
+
 @app.get("/team")
 def team_page():
     return send_from_directory(BASE_DIR, "team.html")
 
 
-@app.get("/impressum")
-def impressum():
-    return send_from_directory(BASE_DIR, "impressum.html")
+def team_unlocked():
+    return bool(session.get("team_access"))
+
+
+@app.get("/api/team/status")
+def team_access_status():
+    return jsonify(unlocked=team_unlocked())
+
+
+@app.post("/api/team/unlock")
+@limiter.limit("10 per minute")
+def team_unlock():
+    data = json_body()
+    code = str(data.get("code", "")).strip()
+    if len(code) < 6 or len(code) > 200:
+        return jsonify(error="Ungültiger Zugangscode."), 400
+    matched = None
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, label, code_hash FROM team_access_codes WHERE active=1")
+            rows = cur.fetchall()
+            for row in rows:
+                try:
+                    password_hasher.verify(row["code_hash"], code)
+                    matched = row
+                    break
+                except (VerifyMismatchError, VerificationError):
+                    continue
+            if not matched:
+                return jsonify(error="Zugangscode ist falsch."), 403
+            cur.execute("UPDATE team_access_codes SET last_used_at=NOW() WHERE id=%s", (matched["id"],))
+    session.permanent = True
+    session["team_access"] = True
+    session["team_access_label"] = matched["label"]
+    session["team_access_id"] = matched["id"]
+    audit("team", "team_unlock", f"Code '{matched['label']}' (ID {matched['id']})")
+    return jsonify(ok=True, label=matched["label"])
+
+
+@app.post("/api/team/lock")
+def team_lock():
+    session.pop("team_access", None)
+    session.pop("team_access_label", None)
+    session.pop("team_access_id", None)
+    return jsonify(ok=True)
+
+
+
+def bot_api_authorized():
+    """Authorization: Bearer <TEAM_BOT_API_KEY> oder X-Malvo-Bot-Key."""
+    if not TEAM_BOT_API_KEY or len(TEAM_BOT_API_KEY) < 24:
+        return False
+    auth = request.headers.get("Authorization", "")
+    header_key = request.headers.get("X-Malvo-Bot-Key", "")
+    token = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    elif header_key:
+        token = header_key.strip()
+    return bool(token and secrets.compare_digest(token, TEAM_BOT_API_KEY))
+
+
+@app.post("/api/bot/team-codes")
+@limiter.limit("30 per hour")
+def bot_issue_team_code():
+    """
+    Bot-Endpoint: erzeugt einen individuellen Team-Zugangscode.
+    Auth: Authorization: Bearer <TEAM_BOT_API_KEY>
+    Body: { "label": "DJ Max", "user_id": "malvo-user-id" }
+    Antwort enthält den Klartext-Code genau einmal.
+    """
+    if not bot_api_authorized():
+        return jsonify(error="Nicht autorisiert."), 401
+    data = json_body()
+    label = str(data.get("label", "Team")).strip()[:80] or "Team"
+    issued_to = str(data.get("user_id", data.get("issued_to", ""))).strip()[:120]
+    # Starker einmaliger Code (ohne leicht verwechselbare Zeichen)
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    raw = "".join(secrets.choice(alphabet) for _ in range(10))
+    code = f"MALVO-{raw[:5]}-{raw[5:]}"
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO team_access_codes (label, code_hash, issued_to, active) VALUES (%s,%s,%s,1)",
+                (label, password_hasher.hash(code), issued_to)
+            )
+            code_id = cur.lastrowid
+    audit("bot", "team_code_issued", f"{label} → {issued_to or '—'} (ID {code_id})")
+    return jsonify(
+        ok=True,
+        id=code_id,
+        label=label,
+        code=code,
+        portal_url=f"{RADIO_PUBLIC_URL}/team",
+        message=(
+            f"🎧 Dein Zugang zum MALVO.EU RADIO Team-Portal\n\n"
+            f"Link: {RADIO_PUBLIC_URL}/team\n"
+            f"Code: {code}\n\n"
+            f"Bitte den Code privat halten. Bei Fragen melde dich beim Radio-Team."
+        )
+    ), 201
+
+
+@app.post("/api/bot/team-codes/revoke")
+@limiter.limit("30 per hour")
+def bot_revoke_team_codes():
+    """Bot kann Codes eines Users deaktivieren. Body: { "user_id": "..." }"""
+    if not bot_api_authorized():
+        return jsonify(error="Nicht autorisiert."), 401
+    user_id = str(json_body().get("user_id", "")).strip()[:120]
+    if not user_id:
+        return jsonify(error="user_id fehlt."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE team_access_codes SET active=0 WHERE issued_to=%s AND active=1",
+                (user_id,)
+            )
+            changed = cur.rowcount
+    audit("bot", "team_codes_revoked", f"user {user_id}: {changed}")
+    return jsonify(ok=True, revoked=changed)
+
+@app.get("/api/team/members")
+def team_members_protected():
+    """Team-Liste nur mit gültigem Zugangscode (Session)."""
+    if not team_unlocked():
+        return jsonify(error="Bitte zuerst den Team-Zugangscode eingeben."), 401
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,display_name,music_style,show_day,show_time,bio,
+                                   CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
+                           FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
+            rows = cur.fetchall()
+    return jsonify(djs=rows, access_label=session.get("team_access_label", ""))
+
+
+# Admin: Team-Codes verwalten
+@app.get("/api/admin/team-codes")
+@admin_required
+def admin_list_team_codes():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,label,issued_to,active,created_at,last_used_at
+                           FROM team_access_codes ORDER BY id DESC""")
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+        row["last_used_at"] = now_iso(row["last_used_at"]) if row.get("last_used_at") else None
+    return jsonify(codes=rows)
+
+
+@app.post("/api/admin/team-codes")
+@admin_required
+@csrf_required
+@limiter.limit("20 per hour")
+def admin_create_team_code():
+    data = json_body()
+    label = str(data.get("label", "Team")).strip()[:80] or "Team"
+    code = str(data.get("code", "")).strip()
+    if len(code) < 6 or len(code) > 200:
+        return jsonify(error="Der Code muss mindestens 6 Zeichen haben."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO team_access_codes (label, code_hash, active) VALUES (%s,%s,1)",
+                (label, password_hasher.hash(code))
+            )
+            code_id = cur.lastrowid
+    audit(current_user(), "team_code_created", f"{label} (ID {code_id})")
+    return jsonify(ok=True, id=code_id, label=label), 201
+
+
+@app.patch("/api/admin/team-codes/<int:code_id>")
+@admin_required
+@csrf_required
+def admin_toggle_team_code(code_id):
+    active = 1 if json_body().get("active") else 0
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE team_access_codes SET active=%s WHERE id=%s", (active, code_id))
+            if not cur.rowcount:
+                return jsonify(error="Code nicht gefunden."), 404
+    audit(current_user(), "team_code_toggled", f"ID {code_id}: active={active}")
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/team-codes/<int:code_id>")
+@admin_required
+@csrf_required
+def admin_delete_team_code(code_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM team_access_codes WHERE id=%s", (code_id,))
+            if not cur.rowcount:
+                return jsonify(error="Code nicht gefunden."), 404
+    audit(current_user(), "team_code_deleted", f"ID {code_id}")
+    return jsonify(ok=True)
+
 
 
 @app.get("/health")
@@ -1726,20 +1968,7 @@ def public_dj_profiles():
                                    CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
                            FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
             rows = cur.fetchall()
-
-    # Die Radioleitung wird ebenfalls im öffentlichen Team angezeigt.
-    # Das Admin-Login selbst wird aus Sicherheitsgründen nicht veröffentlicht.
-    admin_profile = {
-        "id": "radioleitung",
-        "display_name": "Lukas Rickes",
-        "music_style": "Administrator & Radioleitung",
-        "show_day": "",
-        "show_time": "",
-        "bio": "Leitung von MALVO.EU RADIO",
-        "avatar_url": "",
-        "is_admin": True,
-    }
-    return jsonify(djs=[admin_profile] + rows)
+    return jsonify(djs=rows)
 
 
 @app.get("/api/site/schedule")
