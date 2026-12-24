@@ -374,6 +374,13 @@ textarea{min-height:100px}label{display:block;color:var(--muted);font-size:13px}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
 .hidden{display:none}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
 #notice{padding:10px;border-radius:8px;margin:10px 0;background:#202b43;display:none}
+#dashboard .grid>.panel{position:relative;overflow:hidden;min-height:112px;background:linear-gradient(135deg,#171f35,#101626)!important}
+#dashboard .stat{font-size:32px;color:#22e3ff;letter-spacing:-1px}
+#dashboard .dash-welcome{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:22px;border:1px solid #26334e;border-radius:18px;background:linear-gradient(110deg,#17223a,#15172d 65%,#211735);margin-bottom:14px}
+#dashboard .dash-welcome h2{margin:0 0 5px;font-size:22px}
+#dashboard .dash-welcome p{margin:0;color:#9aa3c7}
+#dashboard .dash-actions{display:flex;gap:8px;flex-wrap:wrap}
+#dashboard .dash-actions button{padding:9px 12px}
 @media(max-width:600px){header{align-items:flex-start;flex-direction:column}td,th{padding:7px;font-size:13px}}
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap');
 :root{--bg:#0b0d14;--panel:#141826;--line:#262c44;--text:#e8eaf6;--muted:#9aa3c7;--accent:#22e3ff}
@@ -398,10 +405,11 @@ th{color:#9aa3c7;font-weight:500;letter-spacing:.5px}
 <nav>
 <button class="tab active" data-tab="dashboard">Übersicht</button><button class="tab" data-tab="users">Benutzer</button>
 <button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="djs">DJs</button><button class="tab" data-tab="schedule">Sendeplan</button><button class="tab" data-tab="wishes">Musikwünsche</button><button class="tab" data-tab="tickets">Support</button>
-<button class="tab" data-tab="teamBot">🤖 Team-Bot</button><button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
+<button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
 <button class="tab" data-tab="security">Sicherheit</button><button class="tab" data-tab="backup">Backups</button>
 </nav>
 <div id="dashboard" class="page">
+<div class="dash-welcome"><div><h2>Willkommen in deiner Radio-Zentrale 👋</h2><p>Verwalte DJs, Sendungen und deine MALVO.EU RADIO-Website an einem Ort.</p></div><div class="dash-actions"><button onclick="stats()">↻ Aktualisieren</button><button onclick="document.querySelector('[data-tab=\'djs\']').click()">🎧 DJs verwalten</button><button onclick="document.querySelector('[data-tab=\'schedule\']').click()">📅 Sendeplan</button></div></div>
 <div class="grid"><div class="panel">Admin-Konten<div class="stat" id="sUsers">–</div></div><div class="panel">Aktive DJs<div class="stat" id="sDjs">–</div></div><div class="panel">Neue Musikwünsche<div class="stat" id="sWishes">–</div></div><div class="panel">Offene Tickets<div class="stat" id="sTickets">–</div></div></div>
 <div class="panel"><h3>Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
 </div>
@@ -420,14 +428,6 @@ th{color:#9aa3c7;font-weight:500;letter-spacing:.5px}
 <div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
 </div>
 <div id="tickets" class="page hidden"><div class="panel"><h2>Support-System</h2><div id="ticketList"></div></div></div>
-<div id="teamBot" class="page hidden">
-<div class="panel"><h2>🤖 MALVO Team-Bot</h2><p class="muted">Verbindung zur offiziellen MALVO-API. Das Bot-Token bleibt ausschließlich auf dem Server.</p>
-<div class="grid"><div class="panel">Gateway<div class="stat" id="teamBotGateway">Prüfe …</div></div><div class="panel">Bot-Konto<div class="stat" id="teamBotName">–</div></div><div class="panel">Server<div class="stat" id="teamBotGuildCount">–</div></div></div>
-<p id="teamBotStatus" class="muted">Status wird geladen …</p><button class="primary" onclick="loadTeamBot()">Verbindung prüfen</button></div>
-<div class="panel"><h3>Server & Kanäle</h3><label>Server</label><select id="teamBotGuild" onchange="loadTeamBotChannels()"><option value="">Server laden …</option></select><label>Kanal</label><select id="teamBotChannel"><option value="">Zuerst Server wählen</option></select></div>
-<div class="panel"><h3>Nachricht senden</h3><label>Nachricht</label><textarea id="teamBotMessage" maxlength="4000" placeholder="Nachricht an den ausgewählten MALVO-Kanal …"></textarea><button class="primary" onclick="sendTeamBotMessage()">Nachricht senden</button></div>
-<div class="panel"><h3>Letzte Gateway-Ereignisse</h3><div id="teamBotEvents" class="muted">Noch keine Ereignisse empfangen.</div></div>
-</div>
 <div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
 <div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
 <div id="security" class="page hidden"><div class="panel"><h2>Sicherheit & Protokoll</h2><p class="muted">Passwörter werden mit Argon2 gehasht. Sitzungen sind HTTP-only und CSRF-geschützt.</p><div id="auditList"></div></div></div>
@@ -441,18 +441,14 @@ async function token(){let r=await fetch('/api/auth/csrf');let d=await r.json();
 async function login(){try{await token();let d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});csrf=d.csrf_token;password.value='';showApp()}catch(e){note(e.message)}}
 async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden');if(b.dataset.tab==='teamBot')loadTeamBot()});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
 async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),schedule(),wishes(),tickets(),website(),keys(),audit()])}
-async function loadTeamBot(){try{const d=await api('/api/admin/team-bot/status');teamBotGateway.textContent=d.gateway?'Verbunden':'Nicht verbunden';teamBotName.textContent=d.bot?.username||'–';teamBotGuildCount.textContent=String(d.guild_count??'–');teamBotStatus.textContent=d.message||'Status geladen.';teamBotGuild.innerHTML='<option value="">Server auswählen</option>'+(d.guilds||[]).map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('');teamBotEvents.innerHTML=(d.events||[]).map(x=>'<p>'+esc(x.created_at)+' · '+esc(x.event_name)+' · '+esc(x.summary)+'</p>').join('')||'Noch keine Gateway-Ereignisse empfangen.';}catch(e){teamBotStatus.textContent=e.message;teamBotGateway.textContent='Fehler';}}
-async function loadTeamBotChannels(){try{const id=teamBotGuild.value;if(!id)return;const d=await api('/api/admin/team-bot/guilds/'+encodeURIComponent(id)+'/channels');teamBotChannel.innerHTML='<option value="">Kanal auswählen</option>'+(d.channels||[]).filter(c=>c.type==='text'||c.type===0||!c.type).map(c=>'<option value="'+esc(c.id)+'">#'+esc(c.name)+'</option>').join('');}catch(e){note(e.message)}}
-async function sendTeamBotMessage(){try{if(!teamBotChannel.value)throw Error('Bitte zuerst einen Kanal auswählen.');if(!teamBotMessage.value.trim())throw Error('Bitte eine Nachricht eingeben.');await api('/api/admin/team-bot/messages',{method:'POST',body:JSON.stringify({channel_id:teamBotChannel.value,content:teamBotMessage.value})});teamBotMessage.value='';note('Nachricht wurde an MALVO übermittelt.')}catch(e){note(e.message)}}
-
 async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
 async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.role}</td><td>${u.created_at||''}</td><td>${u.role==='admin'?'Admin':'<button class="danger" onclick="delUser('+JSON.stringify(u.username)+')">Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
 async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
-async function djs(){let d=await api('/api/admin/djs');scheduleDj.innerHTML=d.djs.filter(x=>x.active).map(x=>'<option value="'+x.id+'">'+esc(x.display_name)+'</option>').join('')||'<option value="">Erst DJ-Konto erstellen</option>';djList.innerHTML='<table><tr><th>DJ</th><th>Login</th><th>Sendung</th><th>Status</th><th>Aktion</th></tr>'+d.djs.map(x=>`<tr><td>${esc(x.display_name)}</td><td>${esc(x.username)}</td><td>${esc(x.show_day)} ${esc(x.show_time)}</td><td>${x.active?'Aktiv':'Deaktiviert'}</td><td><button onclick="toggleDJ(${x.id},${x.active?0:1})">${x.active?'Deaktivieren':'Aktivieren'}</button> <button class="danger" onclick="deleteDJ(${x.id})">Löschen</button></td></tr>`).join('')+'</table>'||'Noch keine DJs angelegt.'}
+async function djs(){let d=await api('/api/admin/djs');scheduleDj.innerHTML=d.djs.filter(x=>x.active).map(x=>'<option value="'+x.id+'">'+esc(x.display_name)+'</option>').join('')||'<option value="">Erst DJ-Konto erstellen</option>';djList.innerHTML='<table><tr><th>Bild</th><th>DJ</th><th>Login</th><th>Sendung</th><th>Status</th><th>Aktion</th></tr>'+d.djs.map(x=>`<tr><td>${x.avatar_url?'<img src="'+esc(x.avatar_url)+'" alt="" style="width:38px;height:38px;object-fit:cover;border-radius:50%">':'🎧'}</td><td>${esc(x.display_name)}</td><td>${esc(x.username)}</td><td>${esc(x.show_day)} ${esc(x.show_time)}</td><td>${x.active?'Aktiv':'Deaktiviert'}</td><td><button onclick="toggleDJ(${x.id},${x.active?0:1})">${x.active?'Deaktivieren':'Aktivieren'}</button> <button class="danger" onclick="deleteDJ(${x.id})">Löschen</button></td></tr>`).join('')+'</table>'||'Noch keine DJs angelegt.'}
 async function createDJ(){try{let data={username:djUsername.value, password:djPassword.value, display_name:djDisplayName.value, full_name:djFullName.value, email:djEmail.value, music_style:djStyle.value, show_day:djDay.value, show_time:djTime.value};let d=await api('/api/admin/djs',{method:'POST',body:JSON.stringify(data)});let msg=`🎧 Willkommen bei MALVO.EU RADIO!\n\nDein DJ-Zugang:\nLogin: ${data.username}\nStartpasswort: ${data.password}\nDJ-Portal: https://malvo-eu-radio.ethiodeploy.app/dj\n\nDJ-Name: ${data.display_name}\nSendetag: ${data.show_day||'Noch offen'}\nSendezeit: ${data.show_time||'Noch offen'}\nMusikrichtung: ${data.music_style||'Noch offen'}\n\nBitte melde dich an und ändere dein Startpasswort nach dem ersten Login.\n\nMALVO.EU RADIO – DEIN SOUND. DEIN MOMENT!`;djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});djPassword.value='';await djs();note('DJ-Konto erstellt. Nachricht wurde zum Kopieren bereitgestellt.')}catch(e){note(e.message)}}
 async function toggleDJ(id,active){try{await api('/api/admin/djs/'+id,{method:'PATCH',body:JSON.stringify({active:!!active})});await djs()}catch(e){note(e.message)}}
 async function deleteDJ(id){if(!confirm('DJ-Konto wirklich löschen?'))return;try{await api('/api/admin/djs/'+id,{method:'DELETE'});await djs()}catch(e){note(e.message)}}
@@ -1318,7 +1314,9 @@ def dj_update_profile():
 def admin_list_djs():
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id,username,display_name,full_name,email,music_style,show_day,show_time,active,created_at FROM dj_accounts ORDER BY created_at DESC")
+            cur.execute("""SELECT id,username,display_name,full_name,email,music_style,show_day,show_time,active,created_at,
+                                   CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
+                            FROM dj_accounts ORDER BY created_at DESC""")
             rows=cur.fetchall()
     for row in rows: row["created_at"]=now_iso(row["created_at"])
     return jsonify(djs=rows)
