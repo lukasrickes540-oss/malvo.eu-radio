@@ -251,7 +251,7 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
   function updateNewYearScreen() {
     const now=new Date();
     const start=new Date(2027,0,1,0,0,0,0);
-    const end=new Date(2027,0,1,6,0,0,0);
+    const end=new Date(2027,0,1,0,5,0,0);
     const active=now>=start && now<end;
     newYearScreen.classList.toggle('active',active);
     newYearScreen.setAttribute('aria-hidden',String(!active));
