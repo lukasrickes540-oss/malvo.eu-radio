@@ -671,33 +671,506 @@ def admin_delete_user(username):
 # DJ PORTAL - separate DJ accounts and sessions
 # =========================================================
 
-DJ_PORTAL_HTML = r"""<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MALVO.EU RADIO – DJ Portal</title>
-<style>:root{color-scheme:dark;--bg:#090b16;--panel:#12172a;--line:#27304b;--text:#f4f6ff;--muted:#aab2ca;--accent:#8b7cff}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 55%);color:var(--text);font:16px Arial,sans-serif}header{padding:24px 6%;border-bottom:1px solid var(--line);background:rgba(8,11,22,.86);backdrop-filter:blur(16px)}main{max-width:850px;margin:35px auto;padding:0 18px}.panel{background:linear-gradient(145deg,rgba(20,29,51,.96),rgba(14,19,35,.96));border:1px solid var(--line);border-radius:16px;padding:22px;margin:14px 0;box-shadow:0 12px 32px rgba(0,0,0,.16)}input{width:100%;padding:12px;margin:7px 0 15px;border-radius:8px;border:1px solid var(--line);background:#090e20;color:white}label{color:var(--muted);font-size:13px}button{padding:11px 16px;border:0;border-radius:9px;background:var(--accent);color:white;cursor:pointer}.muted{color:var(--muted)}.hidden{display:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.item{padding:14px;background:#0b1021;border-radius:10px}@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap');
-:root{--bg:#0b0d14;--panel:#141826;--line:#262c44;--text:#e8eaf6;--muted:#9aa3c7;--accent:#22e3ff}
-body{background:#0b0d14!important;font-family:'Space Grotesk',system-ui,sans-serif!important;color:var(--text)}
-header{background:rgba(11,13,20,.9)!important;border-bottom:1px solid var(--line)!important}
-h1{letter-spacing:.3px}
-.panel{background:#141826!important;border:1px solid #262c44!important;border-radius:20px!important;box-shadow:none!important}
-.item,#notice{background:#0b0d14!important;border:1px solid #262c44}
-input,textarea,select{background:#0b0d14!important;border:1px solid #3a4262!important;border-radius:12px!important;color:#e8eaf6!important;font-family:inherit}
-input:focus,textarea:focus,select:focus{outline:2px solid #22e3ff;outline-offset:1px}
-button,.tab{font-family:inherit;background:#1b2036;border:1px solid #3a4262;border-radius:12px;color:#e8eaf6}
-button:hover,.tab:hover{border-color:#22e3ff}
-.tab.active,button.primary{background:#22e3ff!important;border-color:#22e3ff!important;color:#0b0d14!important;font-weight:700}
-#login button,#portal .panel button:not(.danger){background:#22e3ff;border-color:#22e3ff;color:#0b0d14;font-weight:700}
-button.danger{background:#ff4fd8!important;border-color:#ff4fd8!important;color:#0b0d14!important}
-th{color:#9aa3c7;font-weight:500;letter-spacing:.5px}
-</style></head><body><header><h1>🎧 MALVO.EU RADIO – DJ Portal</h1><span class="muted">Dein persönlicher Bereich</span></header><main><p id="notice" class="muted"></p><section id="login" class="panel"><h2>DJ-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button onclick="login()">Anmelden</button></section><section id="portal" class="hidden"><div class="panel"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 id="welcome">Willkommen!</h2><button onclick="logout()">Abmelden</button></div><p class="muted">Hier findest du deine persönlichen DJ- und Sendeinformationen.</p><div class="grid"><div class="item"><small class="muted">DJ-Name</small><h3 id="djName"></h3></div><div class="item"><small class="muted">Musikrichtung</small><h3 id="style"></h3></div><div class="item"><small class="muted">Sendetag</small><h3 id="day"></h3></div><div class="item"><small class="muted">Sendezeit</small><h3 id="time"></h3></div></div><p id="email" class="muted"></p><h3>Über mich</h3><p id="djBioText" class="muted"></p></div><div class="panel"><h3>👤 Profil bearbeiten</h3><label>Über mich</label><textarea id="djBioInput" maxlength="1500"></textarea><button onclick="saveDJProfile()">Profil speichern</button></div><div class="panel"><h3>🗓️ Meine Sendetermine</h3><div id="djScheduleList" class="muted">Lade Sendeplan …</div></div><div class="panel"><h3>🔐 Passwort ändern</h3><label>Aktuelles Passwort</label><input id="oldPassword" type="password"><label>Neues Passwort (mindestens 14 Zeichen)</label><input id="newPassword" type="password"><button onclick="changePassword()">Passwort ändern</button></div><div class="panel"><h3>📻 MALVO.EU RADIO</h3><p>https://malvo-eu-radio.ethiodeploy.app</p><p>Stream: https://stream.laut.fm/vexorahost</p><p class="muted">Bei Fragen wende dich bitte an das Radio-Team.</p></div></section></main><script>
+DJ_PORTAL_HTML = r"""<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MALVO.EU RADIO – DJ Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0d14;
+  --bg2:#11141f;
+  --card:#151827;
+  --card2:#1a1f32;
+  --line:#2a3050;
+  --line2:#3a4262;
+  --text:#f0f2ff;
+  --soft:#c5c9dc;
+  --mute:#8b93b0;
+  --cyan:#22e3ff;
+  --cyan-dim:rgba(34,227,255,.12);
+  --pink:#ff4fd8;
+  --pink-dim:rgba(255,79,216,.12);
+  --green:#2d8a59;
+  --danger:#ff4fd8;
+  --radius:18px;
+  --shadow:0 18px 40px rgba(0,0,0,.28);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, #1a2248 0%, transparent 55%),
+    radial-gradient(ellipse 40% 30% at 90% 20%, rgba(34,227,255,.06) 0%, transparent 50%),
+    var(--bg);
+  color:var(--text);
+  font:15px/1.5 'Space Grotesk', system-ui, sans-serif;
+}
+a{color:var(--cyan);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* Header */
+.top{
+  position:sticky;top:0;z-index:20;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:18px 6%;
+  background:rgba(11,13,20,.82);
+  backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-badge{
+  width:42px;height:42px;border-radius:12px;
+  background:linear-gradient(135deg,var(--cyan),var(--pink));
+  display:grid;place-items:center;font-size:20px;
+  box-shadow:0 0 24px rgba(34,227,255,.25);
+}
+.brand h1{margin:0;font-size:1.15rem;font-weight:700;letter-spacing:.2px}
+.brand p{margin:2px 0 0;font-size:.78rem;color:var(--mute)}
+
+/* Layout */
+main{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+
+/* Notice */
+#notice{
+  min-height:0;
+  margin:0 0 16px;
+  padding:0;
+  border-radius:12px;
+  color:var(--soft);
+  font-size:.92rem;
+  transition:all .2s;
+}
+#notice:not(:empty){
+  padding:12px 16px;
+  background:var(--cyan-dim);
+  border:1px solid rgba(34,227,255,.25);
+  color:var(--cyan);
+}
+
+/* Cards */
+.card{
+  background:linear-gradient(160deg,var(--card) 0%, var(--card2) 100%);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:22px 22px 20px;
+  margin-bottom:16px;
+  box-shadow:var(--shadow);
+}
+.card h2{
+  margin:0 0 6px;
+  font-size:1.2rem;
+  font-weight:700;
+}
+.card h3{
+  margin:0 0 14px;
+  font-size:1rem;
+  font-weight:600;
+  display:flex;align-items:center;gap:8px;
+}
+.card .sub{margin:0 0 18px;color:var(--mute);font-size:.9rem}
+
+/* Login */
+#login{max-width:420px;margin:40px auto}
+#login .card{padding:28px 26px}
+.logo-row{
+  text-align:center;margin-bottom:22px;
+}
+.logo-row .icon{
+  width:64px;height:64px;border-radius:18px;margin:0 auto 14px;
+  background:linear-gradient(135deg,var(--cyan),var(--pink));
+  display:grid;place-items:center;font-size:28px;
+  box-shadow:0 0 32px rgba(34,227,255,.3);
+}
+.logo-row h2{margin:0;font-size:1.35rem}
+.logo-row p{margin:6px 0 0;color:var(--mute);font-size:.9rem}
+
+/* Form */
+label{
+  display:block;
+  margin:0 0 6px;
+  font-size:.78rem;
+  font-weight:500;
+  color:var(--mute);
+  letter-spacing:.3px;
+  text-transform:uppercase;
+}
+input,textarea,select{
+  width:100%;
+  padding:13px 14px;
+  margin:0 0 14px;
+  border-radius:12px;
+  border:1px solid var(--line2);
+  background:#0c0f1a;
+  color:var(--text);
+  font:inherit;
+  transition:border-color .15s, box-shadow .15s;
+}
+input:focus,textarea:focus,select:focus{
+  outline:none;
+  border-color:var(--cyan);
+  box-shadow:0 0 0 3px rgba(34,227,255,.15);
+}
+textarea{min-height:110px;resize:vertical}
+
+/* Buttons */
+button,.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:12px 18px;
+  border:0;
+  border-radius:12px;
+  background:linear-gradient(135deg,var(--cyan),#1ab8d4);
+  color:#0b0d14;
+  font:600 0.95rem 'Space Grotesk', system-ui, sans-serif;
+  cursor:pointer;
+  transition:transform .12s, box-shadow .12s, filter .12s;
+  box-shadow:0 6px 20px rgba(34,227,255,.2);
+}
+button:hover,.btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+button:active{transform:translateY(0)}
+button.ghost{
+  background:transparent;
+  color:var(--soft);
+  border:1px solid var(--line2);
+  box-shadow:none;
+}
+button.ghost:hover{border-color:var(--cyan);color:var(--cyan);filter:none}
+button.danger{
+  background:linear-gradient(135deg,var(--pink),#d63ab8);
+  color:#0b0d14;
+  box-shadow:0 6px 20px rgba(255,79,216,.2);
+}
+button.full{width:100%}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+
+/* Portal header row */
+.portal-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+  margin-bottom:6px;
+}
+.portal-head h2{margin:0;font-size:1.35rem}
+.portal-head .sub{margin:4px 0 0}
+
+/* Info grid */
+.info-grid{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:12px;
+  margin:18px 0 8px;
+}
+@media(min-width:640px){
+  .info-grid{grid-template-columns:repeat(4,1fr)}
+}
+.info-item{
+  background:rgba(12,15,26,.7);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:14px 14px 12px;
+}
+.info-item small{
+  display:block;
+  font-size:.72rem;
+  text-transform:uppercase;
+  letter-spacing:.4px;
+  color:var(--mute);
+  margin-bottom:6px;
+}
+.info-item strong{
+  display:block;
+  font-size:1.02rem;
+  font-weight:600;
+  color:var(--text);
+  word-break:break-word;
+}
+#email:not(:empty){
+  display:inline-block;
+  margin-top:8px;
+  padding:6px 12px;
+  background:var(--cyan-dim);
+  border-radius:999px;
+  color:var(--cyan);
+  font-size:.88rem;
+}
+
+/* Bio */
+.bio-box{
+  background:rgba(12,15,26,.55);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:14px 16px;
+  color:var(--soft);
+  min-height:48px;
+  white-space:pre-wrap;
+}
+
+/* Schedule items */
+.sched-item{
+  background:rgba(12,15,26,.7);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:14px 16px;
+  margin-bottom:10px;
+}
+.sched-item:last-child{margin-bottom:0}
+.sched-item b{display:block;font-size:1rem;margin-bottom:4px}
+.sched-item .when{color:var(--cyan);font-size:.88rem;margin-bottom:4px}
+.sched-item .desc{color:var(--mute);font-size:.9rem;margin:0}
+
+/* Links card */
+.links p{margin:0 0 8px;color:var(--soft)}
+.links p:last-child{margin-bottom:0}
+.links code,.links .mono{
+  font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size:.88rem;
+  color:var(--cyan);
+  word-break:break-all;
+}
+
+.hidden{display:none!important}
+
+/* Footer note */
+.foot{
+  text-align:center;
+  margin-top:28px;
+  color:var(--mute);
+  font-size:.82rem;
+}
+
+/* ========== Animations ========== */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(.94); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes softGlow {
+  0%, 100% { box-shadow: 0 0 24px rgba(34,227,255,.22); }
+  50%      { box-shadow: 0 0 36px rgba(255,79,216,.28); }
+}
+@keyframes slideDown {
+  from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
+  to   { opacity: 1; max-height: 120px; }
+}
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes pulseDot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.25); opacity: .7; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.top {
+  animation: fadeIn .45s ease both;
+}
+#login .card {
+  animation: scaleIn .5s cubic-bezier(.22,1,.36,1) both;
+}
+#portal .card {
+  opacity: 0;
+  animation: fadeInUp .55s cubic-bezier(.22,1,.36,1) both;
+}
+#portal .card:nth-child(1) { animation-delay: .05s; }
+#portal .card:nth-child(2) { animation-delay: .12s; }
+#portal .card:nth-child(3) { animation-delay: .18s; }
+#portal .card:nth-child(4) { animation-delay: .24s; }
+#portal .card:nth-child(5) { animation-delay: .30s; }
+#portal .card:nth-child(6) { animation-delay: .36s; }
+
+.brand-badge {
+  animation: softGlow 3.2s ease-in-out infinite;
+}
+#login .logo-row .icon {
+  animation: softGlow 3.2s ease-in-out infinite, scaleIn .55s cubic-bezier(.22,1,.36,1) both;
+}
+
+.info-item {
+  transition: transform .2s ease, border-color .2s ease, background .2s ease;
+}
+.info-item:hover {
+  transform: translateY(-3px);
+  border-color: rgba(34,227,255,.35);
+  background: rgba(34,227,255,.06);
+}
+
+.sched-item {
+  transition: transform .18s ease, border-color .18s ease;
+}
+.sched-item:hover {
+  transform: translateX(4px);
+  border-color: rgba(34,227,255,.3);
+}
+
+button, .btn {
+  transition: transform .15s ease, box-shadow .2s ease, filter .15s ease, background .2s ease;
+}
+button:hover, .btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(34,227,255,.32);
+}
+button:active, .btn:active {
+  transform: translateY(0) scale(.98);
+}
+button.ghost:hover {
+  box-shadow: 0 0 0 1px rgba(34,227,255,.4), 0 8px 20px rgba(34,227,255,.12);
+}
+button.danger:hover {
+  box-shadow: 0 10px 28px rgba(255,79,216,.35);
+}
+
+#notice:not(:empty) {
+  animation: fadeInUp .35s ease both;
+}
+
+input, textarea {
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+input:focus, textarea:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgba(34,227,255,.18);
+}
+
+.card {
+  transition: border-color .25s ease, box-shadow .25s ease;
+}
+.card:hover {
+  border-color: rgba(42,48,80,.95);
+  box-shadow: 0 22px 48px rgba(0,0,0,.34);
+}
+
+/* subtle loading shimmer for schedule placeholder */
+.sched-loading {
+  background: linear-gradient(90deg, transparent, rgba(34,227,255,.08), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 12px;
+  min-height: 48px;
+}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="brand-badge">🎧</div>
+    <div>
+      <h1>MALVO.EU RADIO</h1>
+      <p>DJ Portal</p>
+    </div>
+  </div>
+  <button class="ghost" type="button" onclick="location.href='/'">Zur Radio-Seite</button>
+</header>
+
+<main>
+  <p id="notice"></p>
+
+  <section id="login">
+    <div class="card">
+      <div class="logo-row">
+        <div class="icon">🎧</div>
+        <h2>DJ-Anmeldung</h2>
+        <p>Melde dich mit deinem persönlichen DJ-Zugang an.</p>
+      </div>
+      <label for="username">Benutzername</label>
+      <input id="username" autocomplete="username" placeholder="Dein Login">
+      <label for="password">Passwort</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="••••••••••••••">
+      <button class="full" type="button" onclick="login()">Anmelden</button>
+    </div>
+  </section>
+
+  <section id="portal" class="hidden">
+    <div class="card">
+      <div class="portal-head">
+        <div>
+          <h2 id="welcome">Willkommen!</h2>
+          <p class="sub">Dein persönlicher DJ-Bereich bei MALVO.EU RADIO</p>
+        </div>
+        <button class="ghost" type="button" onclick="logout()">Abmelden</button>
+      </div>
+
+      <div class="info-grid">
+        <div class="info-item"><small>DJ-Name</small><strong id="djName">–</strong></div>
+        <div class="info-item"><small>Musikrichtung</small><strong id="style">–</strong></div>
+        <div class="info-item"><small>Sendetag</small><strong id="day">–</strong></div>
+        <div class="info-item"><small>Sendezeit</small><strong id="time">–</strong></div>
+      </div>
+      <div id="email"></div>
+    </div>
+
+    <div class="card">
+      <h3>👤 Über mich</h3>
+      <div id="djBioText" class="bio-box">Noch keine Beschreibung hinterlegt.</div>
+    </div>
+
+    <div class="card">
+      <h3>✏️ Profil bearbeiten</h3>
+      <p class="sub">Kurzer Text über dich – sichtbar für das Team und optional auf der Website.</p>
+      <label for="djBioInput">Bio / Über mich</label>
+      <textarea id="djBioInput" maxlength="1500" placeholder="Schreib etwas über deinen Stil, deine Shows …"></textarea>
+      <button type="button" onclick="saveDJProfile()">Profil speichern</button>
+    </div>
+
+    <div class="card">
+      <h3>🗓️ Meine Sendetermine</h3>
+      <p class="sub">Kommende Shows, die das Team für dich eingetragen hat.</p>
+      <div id="djScheduleList">
+        <div class="sched-loading"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🔐 Passwort ändern</h3>
+      <p class="sub">Mindestens 14 Zeichen. Nach dem ersten Login bitte das Startpasswort ändern.</p>
+      <label for="oldPassword">Aktuelles Passwort</label>
+      <input id="oldPassword" type="password" autocomplete="current-password">
+      <label for="newPassword">Neues Passwort</label>
+      <input id="newPassword" type="password" autocomplete="new-password">
+      <button type="button" onclick="changePassword()">Passwort ändern</button>
+    </div>
+
+    <div class="card links">
+      <h3>📻 MALVO.EU RADIO</h3>
+      <p>Website: <a href="https://malvo-eu-radio.ethiodeploy.app" target="_blank" rel="noopener">malvo-eu-radio.ethiodeploy.app</a></p>
+      <p>Stream: <span class="mono">https://stream.laut.fm/vexorahost</span></p>
+      <p class="sub" style="margin-top:12px;margin-bottom:0">Bei Fragen einfach dem Radio-Team schreiben.</p>
+    </div>
+
+    <p class="foot">MALVO.EU RADIO · Dein Sound. Dein Moment.</p>
+  </section>
+</main>
+
+<script>
 let csrf='';
 const $=id=>document.getElementById(id);
 async function token(){let r=await fetch('/api/dj/csrf');let d=await r.json();csrf=d.csrf_token}
 async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}
-function msg(t){$('notice').textContent=t}
+function msg(t){$('notice').textContent=t||''}
 function show(d){
   $('login').classList.add('hidden');
   $('portal').classList.remove('hidden');
   $('welcome').textContent='Willkommen, '+d.display_name+'!';
-  $('djName').textContent=d.display_name;
+  $('djName').textContent=d.display_name||'–';
   $('style').textContent=d.music_style||'Nicht angegeben';
   $('day').textContent=d.show_day||'Noch offen';
   $('time').textContent=d.show_time||'Noch offen';
@@ -707,12 +1180,14 @@ function show(d){
   loadDJSchedule();
 }
 async function saveDJProfile(){try{await api('/api/dj/profile',{method:'POST',body:JSON.stringify({bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';msg('Profil gespeichert.')}catch(e){msg(e.message)}}
-async function loadDJSchedule(){try{let r=await fetch('/api/dj/schedule');let d=await r.json();$('djScheduleList').innerHTML=(d.items||[]).map(x=>'<div class="item"><b>'+String(x.title).replace(/[&<>]/g,'')+'</b><p>'+String(x.starts_at)+' – '+String(x.ends_at)+'</p><p>'+String(x.description||'').replace(/[&<>]/g,'')+'</p></div>').join('')||'Noch keine Sendetermine eingetragen.'}catch(e){$('djScheduleList').textContent=e.message}}
+async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+String(x.title).replace(/[&<>]/g,'')+'</b><div class="when">'+String(x.starts_at)+' – '+String(x.ends_at)+'</div><p class="desc">'+String(x.description||'').replace(/[&<>]/g,'')+'</p></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
 async function login(){try{await token();let d=await api('/api/dj/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});csrf=d.csrf_token;$('password').value='';show(d.dj);msg('Erfolgreich angemeldet.')}catch(e){msg(e.message)}}
 async function logout(){try{await api('/api/dj/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
 async function changePassword(){try{await api('/api/dj/password',{method:'POST',body:JSON.stringify({old_password:$('oldPassword').value,new_password:$('newPassword').value})});$('oldPassword').value='';$('newPassword').value='';msg('Passwort erfolgreich geändert.')}catch(e){msg(e.message)}}
 (async()=>{try{await token();let r=await fetch('/api/dj/me');let d=await r.json();if(d.authenticated)show(d.dj)}catch(e){msg(e.message)}})();
-</script></body></html>"""
+</script>
+</body>
+</html>"""
 
 @app.get("/dj")
 def dj_portal():
