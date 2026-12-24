@@ -70,6 +70,32 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 .team-info span{font-size:14px;color:var(--soft)}
 .team-info small{font-size:12px;color:var(--mute)}
 
+/* MALVO Team: sanfte Neon-Eingangsanimation */
+@keyframes teamCardEnter{
+  from{opacity:0;transform:translateY(24px) scale(.97);filter:blur(5px)}
+  to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+}
+@keyframes teamAvatarGlow{
+  0%,100%{box-shadow:0 0 0 rgba(34,227,255,0);border-color:rgba(34,227,255,.35)}
+  50%{box-shadow:0 0 22px rgba(34,227,255,.42),0 0 34px rgba(190,75,255,.18);border-color:var(--cyan)}
+}
+.team-card{position:relative;overflow:hidden;animation:teamCardEnter .65s cubic-bezier(.2,.75,.25,1) both}
+.team-card:nth-child(2){animation-delay:.08s}
+.team-card:nth-child(3){animation-delay:.16s}
+.team-card:nth-child(4){animation-delay:.24s}
+.team-card:nth-child(5){animation-delay:.32s}
+.team-card:nth-child(6){animation-delay:.4s}
+.team-card:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 15%,rgba(34,227,255,.07) 48%,transparent 80%);transform:translateX(-120%);transition:transform .65s ease}
+.team-card:hover{transform:translateY(-7px) scale(1.015);border-color:var(--cyan);box-shadow:0 12px 32px rgba(34,227,255,.12),0 0 18px rgba(190,75,255,.1)}
+.team-card:hover:before{transform:translateX(120%)}
+.team-avatar{border:2px solid rgba(34,227,255,.35);animation:teamAvatarGlow 3.8s ease-in-out infinite;transition:transform .35s ease,box-shadow .35s ease}
+.team-card:hover .team-avatar{transform:scale(1.08) rotate(-3deg);box-shadow:0 0 24px rgba(34,227,255,.45)}
+@media(prefers-reduced-motion:reduce){
+  .team-card,.team-avatar{animation:none!important;transition:none!important}
+  .team-card:hover{transform:none;box-shadow:none}
+  .team-card:before{display:none}
+}
+
 .list{display:flex;flex-direction:column;gap:8px}
 .tr{display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:12px;background:var(--card)}
 .tr.now{border:1px solid var(--cyan)}.tr .n{width:34px;color:var(--mute);font-size:14px}.tr.now .n{color:var(--cyan);font-size:12px;font-weight:700}
