@@ -464,7 +464,7 @@ function showApp(){document.getElementById('login').classList.add('hidden');docu
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
 async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),schedule(),wishes(),tickets(),website(),keys(),audit()])}
 async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
-async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.role}</td><td>${u.created_at||''}</td><td>${u.role==='admin'?'Admin':'<button class="danger" onclick="delUser('+JSON.stringify(u.username)+')">Löschen</button>'}</td></tr>`).join('')+'</table>'}
+async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.created_at||''}</td><td>${u.protected?'Geschütztes Hauptkonto':'<button class="danger" onclick="delUser('+JSON.stringify(u.username)+')">Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
 async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
@@ -640,6 +640,7 @@ def admin_list_users():
             users = cur.fetchall()
     for user in users:
         user["created_at"] = now_iso(user["created_at"])
+        user["protected"] = user["username"] == ADMIN_USERNAME
     return jsonify(ok=True, users=users, count=len(users))
 
 
@@ -673,11 +674,13 @@ def admin_create_user():
 @csrf_required
 @limiter.limit("20 per hour")
 def admin_delete_user(username):
-    if username == ADMIN_USERNAME:
-        return jsonify(error="Der Admin-Account darf nicht gelöscht werden."), 403
+    username = username.strip()
+    if not username or username == ADMIN_USERNAME or username == current_user():
+        return jsonify(error="Dieses geschützte Admin-Konto kann nicht gelöscht werden."), 403
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("DELETE FROM moderators WHERE username=%s", (username.strip(),))
+            cur.execute("DELETE FROM moderators WHERE username=%s AND username<>%s",
+                        (username, ADMIN_USERNAME))
             deleted = cur.rowcount
     if not deleted:
         return jsonify(error="Moderator wurde nicht gefunden."), 404
