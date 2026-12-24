@@ -1,2172 +1,557 @@
-import io
-import json
-import os
-import secrets
-import hashlib
-from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
-from functools import wraps
-from pathlib import Path
-from urllib.parse import urlsplit, unquote
-from zipfile import ZipFile, ZIP_DEFLATED
-
-import pymysql
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError, VerificationError
-from dotenv import load_dotenv
-from flask import (
-    Flask, jsonify, request, send_from_directory, session,
-    send_file, Response
-)
-from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
-
-
-# =========================================================
-# MALVO.EU RADIO - CONFIGURATION
-# =========================================================
-
-BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
-
-# Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "5efebdc78a1754b22130aec54d7859c95da8a962792856a38af5304b8155422e").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
-APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
-
-# Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
-# Beispiel: TEAM_ACCESS_CODES=studio:Geheim123,gast:GastCode99
-TEAM_ACCESS_CODES_RAW = os.environ.get("TEAM_ACCESS_CODES", "").strip()
-TEAM_SESSION_HOURS = max(1, min(168, int(os.environ.get("TEAM_SESSION_HOURS", "12") or "12")))
-# Bot darf Team-Codes erzeugen und ausgeben (langer Zufallswert, nur serverseitig)
-TEAM_BOT_API_KEY = os.environ.get("TEAM_BOT_API_KEY", "").strip()
-RADIO_PUBLIC_URL = os.environ.get("RADIO_PUBLIC_URL", "https://malvo-eu-radio.ethiodeploy.app").rstrip("/")
-
-
-if not SECRET_KEY:
-    raise RuntimeError("SECRET_KEY fehlt in den EthioDeploy Env Vars.")
-if len(SECRET_KEY) < 32:
-    raise RuntimeError("SECRET_KEY muss mindestens 32 Zeichen haben.")
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL fehlt. MySQL-Addon verbinden.")
-if not ADMIN_USERNAME or not ADMIN_PASSWORD:
-    raise RuntimeError("MALVO_ADMIN_USERNAME oder MALVO_ADMIN_PASSWORD fehlt.")
-if len(ADMIN_PASSWORD) < 14:
-    raise RuntimeError("MALVO_ADMIN_PASSWORD muss mindestens 14 Zeichen haben.")
-
-app = Flask(__name__, static_folder=None)
-app.config.update(
-    SECRET_KEY=SECRET_KEY,
-    PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
-    SESSION_COOKIE_NAME="malvo_radio_session",
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true",
-    SESSION_COOKIE_SAMESITE="Lax",
-    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
-)
-
-password_hasher = PasswordHasher()
-limiter = Limiter(get_remote_address, app=app, default_limits=[])
-
-
-# =========================================================
-# MYSQL
-# =========================================================
-
-def mysql_settings():
-    url = DATABASE_URL.replace("mysql+pymysql://", "mysql://", 1)
-    parsed = urlsplit(url)
-    if parsed.scheme not in ("mysql", "mariadb"):
-        raise RuntimeError("DATABASE_URL muss eine MySQL-Verbindung sein.")
-    if not parsed.hostname or not parsed.username or not parsed.path.strip("/"):
-        raise RuntimeError("DATABASE_URL enthält keine vollständigen Verbindungsdaten.")
-    return {
-        "host": parsed.hostname,
-        "port": parsed.port or 3306,
-        "user": unquote(parsed.username),
-        "password": unquote(parsed.password or ""),
-        "database": unquote(parsed.path.lstrip("/")),
-        "charset": "utf8mb4",
-        "cursorclass": pymysql.cursors.DictCursor,
-        "connect_timeout": 10,
-        "read_timeout": 20,
-        "write_timeout": 20,
-        "autocommit": False,
-    }
-
-
-@contextmanager
-def db():
-    conn = pymysql.connect(**mysql_settings())
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
-
-def table_columns(cur, table):
-    cur.execute(f"SHOW COLUMNS FROM `{table}`")
-    return {row["Field"] for row in cur.fetchall()}
-
-
-def ensure_column(cur, table, column, definition):
-    if column not in table_columns(cur, table):
-        cur.execute(f"ALTER TABLE `{table}` ADD COLUMN `{column}` {definition}")
-
-
-def now_iso(value=None):
-    if value is None:
-        value = datetime.now(timezone.utc)
-    if isinstance(value, datetime):
-        return value.replace(tzinfo=value.tzinfo or timezone.utc).isoformat()
-    return str(value)
-
-
-def audit(actor, action, details=""):
-    try:
-        with db() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO audit_logs (actor, action, details, ip_address) VALUES (%s,%s,%s,%s)",
-                    (str(actor or "system")[:80], action[:100], str(details)[:1000],
-                     request.headers.get("X-Forwarded-For", request.remote_addr or "")[:100])
-                )
-    except Exception:
-        app.logger.exception("Audit-Log konnte nicht geschrieben werden.")
-
-
-def init_db():
-    admin_hash = password_hasher.hash(ADMIN_PASSWORD)
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS moderators (
-                    username VARCHAR(80) PRIMARY KEY,
-                    password_hash VARCHAR(255) NOT NULL,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            ensure_column(cur, "moderators", "role", "VARCHAR(20) NOT NULL DEFAULT 'moderator'")
-
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS radio_settings (
-                    setting_key VARCHAR(80) PRIMARY KEY,
-                    setting_value TEXT NOT NULL,
-                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                        ON UPDATE CURRENT_TIMESTAMP
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS site_settings (
-                    setting_key VARCHAR(80) PRIMARY KEY,
-                    setting_value TEXT NOT NULL,
-                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                        ON UPDATE CURRENT_TIMESTAMP
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS support_tickets (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    subject VARCHAR(180) NOT NULL,
-                    message TEXT NOT NULL,
-                    created_by VARCHAR(80) NOT NULL,
-                    status VARCHAR(20) NOT NULL DEFAULT 'open',
-                    priority VARCHAR(20) NOT NULL DEFAULT 'normal',
-                    staff_reply TEXT NULL,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                        ON UPDATE CURRENT_TIMESTAMP,
-                    INDEX idx_ticket_status (status),
-                    INDEX idx_ticket_created (created_at)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS radio_wishes (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    song_title VARCHAR(180) NOT NULL,
-                    artist VARCHAR(180) NOT NULL DEFAULT '',
-                    requester VARCHAR(100) NOT NULL DEFAULT 'Anonym',
-                    message VARCHAR(500) NULL,
-                    status VARCHAR(20) NOT NULL DEFAULT 'new',
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    INDEX idx_wish_status (status),
-                    INDEX idx_wish_created (created_at)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS api_keys (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    label VARCHAR(100) NOT NULL,
-                    token_hash CHAR(64) NOT NULL UNIQUE,
-                    token_prefix VARCHAR(16) NOT NULL,
-                    created_by VARCHAR(80) NOT NULL,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    revoked_at TIMESTAMP NULL
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS audit_logs (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    actor VARCHAR(80) NOT NULL,
-                    action VARCHAR(100) NOT NULL,
-                    details VARCHAR(1000) NULL,
-                    ip_address VARCHAR(100) NULL,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    INDEX idx_audit_created (created_at)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dj_accounts (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    username VARCHAR(80) NOT NULL UNIQUE,
-                    display_name VARCHAR(120) NOT NULL,
-                    full_name VARCHAR(160) NOT NULL DEFAULT '',
-                    email VARCHAR(190) NOT NULL DEFAULT '',
-                    music_style VARCHAR(160) NOT NULL DEFAULT '',
-                    show_day VARCHAR(40) NOT NULL DEFAULT '',
-                    show_time VARCHAR(80) NOT NULL DEFAULT '',
-                    password_hash VARCHAR(255) NOT NULL,
-                    active TINYINT(1) NOT NULL DEFAULT 1,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                    INDEX idx_dj_active (active)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            ensure_column(cur, "dj_accounts", "bio", "TEXT NULL")
-            ensure_column(cur, "dj_accounts", "profile_image", "MEDIUMBLOB NULL")
-            ensure_column(cur, "dj_accounts", "profile_image_mime", "VARCHAR(40) NULL")
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS team_access_codes (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    label VARCHAR(80) NOT NULL DEFAULT '',
-                    code_hash VARCHAR(255) NOT NULL,
-                    issued_to VARCHAR(120) NOT NULL DEFAULT '',
-                    active TINYINT(1) NOT NULL DEFAULT 1,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    last_used_at TIMESTAMP NULL,
-                    INDEX idx_team_code_active (active)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            ensure_column(cur, "team_access_codes", "issued_to", "VARCHAR(120) NOT NULL DEFAULT ''")
-            # Codes aus Env übernehmen (nur wenn noch keine existieren)
-            cur.execute("SELECT COUNT(*) AS n FROM team_access_codes")
-            if cur.fetchone()["n"] == 0 and TEAM_ACCESS_CODES_RAW:
-                for part in TEAM_ACCESS_CODES_RAW.split(","):
-                    part = part.strip()
-                    if not part:
-                        continue
-                    if ":" in part:
-                        label, code = part.split(":", 1)
-                    else:
-                        label, code = "Team", part
-                    label = label.strip()[:80] or "Team"
-                    code = code.strip()
-                    if len(code) < 6:
-                        continue
-                    cur.execute(
-                        "INSERT INTO team_access_codes (label, code_hash, active) VALUES (%s,%s,1)",
-                        (label, password_hasher.hash(code))
-                    )
-
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS dj_schedule (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    dj_id BIGINT NOT NULL,
-                    title VARCHAR(180) NOT NULL,
-                    description TEXT NULL,
-                    starts_at DATETIME NOT NULL,
-                    ends_at DATETIME NOT NULL,
-                    created_by VARCHAR(80) NOT NULL,
-                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    INDEX idx_schedule_start (starts_at),
-                    INDEX idx_schedule_dj (dj_id),
-                    CONSTRAINT fk_schedule_dj FOREIGN KEY (dj_id)
-                        REFERENCES dj_accounts(id) ON DELETE CASCADE
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-            """)
-            cur.execute(
-                "INSERT IGNORE INTO moderators (username,password_hash,`role`) VALUES (%s,%s,'admin')",
-                (ADMIN_USERNAME, admin_hash)
-            )
-            # Bestehender Admin wird bei jedem Start als Admin markiert,
-            # sein Passwort-Hash wird dabei ausdrücklich NICHT überschrieben.
-            cur.execute("UPDATE moderators SET `role`='admin' WHERE username=%s", (ADMIN_USERNAME,))
-
-            defaults = {
-                "radio_name": "MALVO.EU RADIO",
-                "stream_url": "https://stream.laut.fm/vexorahost",
-                "radio_description": "Dein Sound. Dein Moment!",
-            }
-            for key, value in defaults.items():
-                cur.execute(
-                    "INSERT IGNORE INTO radio_settings (setting_key,setting_value) VALUES (%s,%s)",
-                    (key, value)
-                )
-            site_defaults = {
-                "maintenance_mode": "false",
-                "maintenance_message": "Wir sind bald wieder für dich da.",
-                "announcement": "",
-                "wishlist_private": "true",
-            }
-            for key, value in site_defaults.items():
-                cur.execute(
-                    "INSERT IGNORE INTO site_settings (setting_key,setting_value) VALUES (%s,%s)",
-                    (key, value)
-                )
-    app.logger.info("MALVO RADIO Datenbank ist eingerichtet.")
-
-
-init_db()
-
-
-# =========================================================
-# HELPERS / AUTH / CSRF
-# =========================================================
-
-def setting_get(table, key, default=""):
-    if table not in ("radio_settings", "site_settings"):
-        raise ValueError("Ungültige Settings-Tabelle")
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(f"SELECT setting_value FROM {table} WHERE setting_key=%s", (key,))
-            row = cur.fetchone()
-    return row["setting_value"] if row else default
-
-
-def setting_set(table, key, value):
-    if table not in ("radio_settings", "site_settings"):
-        raise ValueError("Ungültige Settings-Tabelle")
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                f"""INSERT INTO {table} (setting_key,setting_value) VALUES (%s,%s)
-                    ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)""",
-                (key, str(value))
-            )
-
-
-def csrf_valid():
-    sent = request.headers.get("X-CSRF-Token", "")
-    expected = session.get("csrf_token", "")
-    return bool(sent and expected and secrets.compare_digest(sent, expected))
-
-
-def csrf_required(fn):
-    @wraps(fn)
-    def wrapped(*args, **kwargs):
-        if not csrf_valid():
-            return jsonify(error="CSRF-Prüfung fehlgeschlagen."), 403
-        return fn(*args, **kwargs)
-    return wrapped
-
-
-def moderator_required(fn):
-    @wraps(fn)
-    def wrapped(*args, **kwargs):
-        if not session.get("moderator"):
-            return jsonify(error="Nicht angemeldet."), 401
-        return fn(*args, **kwargs)
-    return wrapped
-
-
-def admin_required(fn):
-    @wraps(fn)
-    @moderator_required
-    def wrapped(*args, **kwargs):
-        if session.get("moderator") != ADMIN_USERNAME:
-            return jsonify(error="Nur der Admin darf diese Funktion nutzen."), 403
-        return fn(*args, **kwargs)
-    return wrapped
-
-
-def current_user():
-    return session.get("moderator")
-
-
-def json_body():
-    data = request.get_json(silent=True)
-    return data if isinstance(data, dict) else {}
-
-
-# =========================================================
-# EMBEDDED ADMIN DASHBOARD
-# =========================================================
-
-ADMIN_HTML = r"""<!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MALVO.EU RADIO – Admin</title>
-<style>
-:root{color-scheme:dark;--bg:#080b16;--panel:#11182b;--line:#283653;--text:#f4f7ff;--muted:#a8b4cf;--accent:#8175ff}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top right,#20204a,#090b16 48%);color:var(--text);font:15px Arial,sans-serif}
-header{padding:22px 5%;border-bottom:1px solid var(--line);background:rgba(8,11,22,.86);backdrop-filter:blur(16px);display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
-h1{font-size:21px;margin:0}small,.muted{color:var(--muted)}main{max-width:1200px;margin:25px auto;padding:0 18px}
-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.tab,button{background:#242b48;color:white;border:1px solid #3b4569;border-radius:9px;padding:10px 14px;cursor:pointer}
-.tab.active,button.primary{background:var(--accent);border-color:var(--accent)}button.danger{background:#6e263b}
-.panel{background:linear-gradient(145deg,rgba(20,29,51,.96),rgba(14,19,35,.96));border:1px solid var(--line);border-radius:16px;padding:19px;margin:12px 0;box-shadow:0 12px 32px rgba(0,0,0,.16)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-.stat{font-size:26px;font-weight:bold;margin-top:8px}
-input,textarea,select{width:100%;padding:11px;margin:6px 0 12px;border-radius:8px;border:1px solid var(--line);background:#090e20;color:white}
-textarea{min-height:100px}label{display:block;color:var(--muted);font-size:13px}
-table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-.hidden{display:none}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
-#notice{padding:10px;border-radius:8px;margin:10px 0;background:#202b43;display:none}
-#dashboard .grid>.panel{position:relative;overflow:hidden;min-height:112px;background:linear-gradient(135deg,#171f35,#101626)!important}
-#dashboard .stat{font-size:32px;color:#22e3ff;letter-spacing:-1px}
-#dashboard .dash-welcome{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:22px;border:1px solid #26334e;border-radius:18px;background:linear-gradient(110deg,#17223a,#15172d 65%,#211735);margin-bottom:14px}
-#dashboard .dash-welcome h2{margin:0 0 5px;font-size:22px}
-#dashboard .dash-welcome p{margin:0;color:#9aa3c7}
-#dashboard .dash-actions{display:flex;gap:8px;flex-wrap:wrap}
-#dashboard .dash-actions button{padding:9px 12px}
-@media(max-width:600px){header{align-items:flex-start;flex-direction:column}td,th{padding:7px;font-size:13px}}
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap');
-:root{--bg:#0b0d14;--panel:#141826;--line:#262c44;--text:#e8eaf6;--muted:#9aa3c7;--accent:#22e3ff}
-body{background:#0b0d14!important;font-family:'Space Grotesk',system-ui,sans-serif!important;color:var(--text)}
-header{background:rgba(11,13,20,.9)!important;border-bottom:1px solid var(--line)!important}
-h1{letter-spacing:.3px}
-.panel{background:#141826!important;border:1px solid #262c44!important;border-radius:20px!important;box-shadow:none!important}
-.item,#notice{background:#0b0d14!important;border:1px solid #262c44}
-input,textarea,select{background:#0b0d14!important;border:1px solid #3a4262!important;border-radius:12px!important;color:#e8eaf6!important;font-family:inherit}
-input:focus,textarea:focus,select:focus{outline:2px solid #22e3ff;outline-offset:1px}
-button,.tab{font-family:inherit;background:#1b2036;border:1px solid #3a4262;border-radius:12px;color:#e8eaf6}
-button:hover,.tab:hover{border-color:#22e3ff}
-.tab.active,button.primary{background:#22e3ff!important;border-color:#22e3ff!important;color:#0b0d14!important;font-weight:700}
-#login button,#portal .panel button:not(.danger){background:#22e3ff;border-color:#22e3ff;color:#0b0d14;font-weight:700}
-button.danger{background:#ff4fd8!important;border-color:#ff4fd8!important;color:#0b0d14!important}
-th{color:#9aa3c7;font-weight:500;letter-spacing:.5px}
-
-#login.admin-login{max-width:430px;margin:7vh auto 30px;padding:30px 28px;background:linear-gradient(155deg,#171d32,#111624)!important;border:1px solid #2a3554!important;border-radius:22px!important;box-shadow:0 22px 65px rgba(0,0,0,.38),0 0 35px rgba(34,227,255,.07)!important}
-.admin-login-logo{display:grid;place-items:center;margin:0 auto 18px;width:68px;height:68px;border-radius:20px;background:linear-gradient(135deg,#22e3ff,#ff4fd8);box-shadow:0 0 34px rgba(34,227,255,.25);font-size:30px}
-.admin-login-heading{text-align:center;margin-bottom:26px}
-.admin-login-heading h2{margin:0 0 7px;font-size:25px;letter-spacing:-.5px}
-.admin-login-heading p{margin:0;color:#9aa3c7;font-size:13px;line-height:1.5}
-.admin-login label{margin:0 0 7px;font-size:12px;letter-spacing:.5px;text-transform:uppercase}
-.admin-login input{padding:14px 15px;margin:0 0 17px;border-radius:12px!important}
-.admin-login-submit{width:100%;padding:14px!important;margin-top:3px;justify-content:center;box-shadow:0 7px 22px rgba(34,227,255,.18)}
-.admin-login-foot{text-align:center;color:#7883a5;font-size:11px;margin-top:20px}
-@media(max-width:520px){#login.admin-login{margin:5vh 0 24px;padding:25px 20px}}
-</style></head><body>
-<header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
-<main><div id="notice"></div>
-<section id="login" class="panel admin-login">
-<div class="admin-login-logo"><span>📻</span></div>
-<div class="admin-login-heading"><h2>Willkommen zurück!</h2><p>Melde dich bei deiner MALVO.EU RADIO-Zentrale an.</p></div>
-<form onsubmit="event.preventDefault();login()">
-<label for="username">Benutzername</label><input id="username" name="username" autocomplete="username" placeholder="Dein Benutzername" required>
-<label for="password">Passwort</label><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Dein Passwort" required>
-<button class="primary admin-login-submit" type="submit">🔐 Sicher anmelden</button>
-</form>
-<div class="admin-login-foot">MALVO.EU RADIO · Geschützter Admin-Bereich</div>
-</section>
-<section id="app" class="hidden">
-<nav>
-<button class="tab active" data-tab="dashboard">Übersicht</button><button class="tab" data-tab="users">Benutzer</button>
-<button class="tab" data-tab="radio">Radio</button><button class="tab" data-tab="djs">DJs</button><button class="tab" data-tab="schedule">Sendeplan</button><button class="tab" data-tab="wishes">Musikwünsche</button><button class="tab" data-tab="tickets">Support</button>
-<button class="tab" data-tab="website">Website</button><button class="tab" data-tab="api">API</button>
-<button class="tab" data-tab="security">Sicherheit</button><button class="tab" data-tab="backup">Backups</button>
-</nav>
-<div id="dashboard" class="page">
-<div class="dash-welcome"><div><h2>Willkommen in deiner Radio-Zentrale 👋</h2><p>Verwalte DJs, Sendungen und deine MALVO.EU RADIO-Website an einem Ort.</p></div><div class="dash-actions"><button onclick="stats()">↻ Aktualisieren</button><button onclick="document.querySelector('[data-tab=\'djs\']').click()">🎧 DJs verwalten</button><button onclick="document.querySelector('[data-tab=\'schedule\']').click()">📅 Sendeplan</button></div></div>
-<div class="grid"><div class="panel">Admin-Konten<div class="stat" id="sUsers">–</div></div><div class="panel">Aktive DJs<div class="stat" id="sDjs">–</div></div><div class="panel">Neue Musikwünsche<div class="stat" id="sWishes">–</div></div><div class="panel">Offene Tickets<div class="stat" id="sTickets">–</div></div></div>
-<div class="panel"><h3>Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
-</div>
-<div id="users" class="page hidden"><div class="panel"><h2>Benutzerverwaltung</h2><div class="row"><div><label>Benutzername</label><input id="newUser"></div><div><label>Passwort (mind. 14 Zeichen)</label><input id="newPass" type="password"></div></div><button class="primary" onclick="createUser()">Moderator erstellen</button><div id="userList"></div></div></div>
-<div id="djs" class="page hidden">
-<div class="panel"><h2>🎧 DJ-Verwaltung</h2><p class="muted">DJ-Konten erstellen. Die Zugangsdaten und persönlichen Sendeinformationen kannst du anschließend als Nachricht kopieren.</p>
-<div class="row"><div><label>Login-Benutzername</label><input id="djUsername" autocomplete="off"></div><div><label>Startpasswort (mind. 14 Zeichen)</label><input id="djPassword" type="password" autocomplete="new-password"></div></div>
-<div class="row"><div><label>DJ-Name</label><input id="djDisplayName"></div><div><label>Vor- und Nachname</label><input id="djFullName"></div></div>
-<div class="row"><div><label>E-Mail (optional)</label><input id="djEmail" type="email"></div><div><label>Musikrichtung</label><input id="djStyle" placeholder="z. B. EDM, Charts"></div></div>
-<div class="row"><div><label>Sendetag</label><input id="djDay" placeholder="z. B. Freitag"></div><div><label>Sendezeit</label><input id="djTime" placeholder="z. B. 19:00–21:00 Uhr"></div></div>
-<button class="primary" onclick="createDJ()">DJ-Konto erstellen</button><div id="djMessage" class="panel hidden"></div></div>
-<div class="panel"><h3>Alle DJs</h3><div id="djList">Lade DJs …</div></div></div>
-<div id="schedule" class="page hidden"><div class="panel"><h2>📅 Sendeplan verwalten</h2><label>DJ</label><select id="scheduleDj"></select><label>Sendung</label><input id="scheduleTitle" maxlength="180" placeholder="z. B. MALVO Nightmix"><label>Beginn</label><input id="scheduleStart" type="datetime-local"><label>Ende</label><input id="scheduleEnd" type="datetime-local"><label>Beschreibung</label><textarea id="scheduleDescription" maxlength="2000"></textarea><button class="primary" onclick="createSchedule()">Sendetermin eintragen</button></div><div class="panel"><h3>Geplante Sendungen</h3><div id="scheduleList">Lade Sendeplan …</div></div></div>
-<div id="radio" class="page hidden"><div class="panel"><h2>Radio-Verwaltung</h2><label>Sendername</label><input id="radioName"><label>Stream-URL</label><input id="streamUrl"><label>Beschreibung</label><input id="radioDesc"><button class="primary" onclick="saveRadio()">Speichern</button><p class="muted" id="radioStatus"></p></div></div>
-<div id="wishes" class="page hidden">
-<div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
-</div>
-<div id="tickets" class="page hidden"><div class="panel"><h2>Support-System</h2><div id="ticketList"></div></div></div>
-<div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
-<div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
-<div id="security" class="page hidden"><div class="panel"><h2>Sicherheit & Protokoll</h2><p class="muted">Passwörter werden mit Argon2 gehasht. Sitzungen sind HTTP-only und CSRF-geschützt.</p><div id="auditList"></div></div></div>
-<div id="backup" class="page hidden"><div class="panel"><h2>Datenbank-Backup</h2><p class="muted">Erstellt einen geschützten JSON-Export der MALVO-Backend-Tabellen. Sicher aufbewahren.</p><button class="primary" onclick="backup()">Backup herunterladen</button></div></div>
-</section></main>
-<script>
-let csrf='';
-async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}
-function note(t){let n=document.getElementById('notice');n.textContent=t;n.style.display='block';setTimeout(()=>n.style.display='none',5000)}
-async function token(){let r=await fetch('/api/auth/csrf');let d=await r.json();csrf=d.csrf_token}
-async function login(){try{await token();let d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value})});csrf=d.csrf_token;password.value='';showApp()}catch(e){note(e.message)}}
-async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
-function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
-async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),schedule(),wishes(),tickets(),website(),keys(),audit()])}
-async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
-async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.created_at||''}</td><td>${u.protected?'Geschütztes Hauptkonto':'<button class="danger" onclick=\'delUser('+JSON.stringify(u.username)+')\'>Löschen</button>'}</td></tr>`).join('')+'</table>'}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
-async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
-async function djs(){let d=await api('/api/admin/djs');scheduleDj.innerHTML=d.djs.filter(x=>x.active).map(x=>'<option value="'+x.id+'">'+esc(x.display_name)+'</option>').join('')||'<option value="">Erst DJ-Konto erstellen</option>';djList.innerHTML='<table><tr><th>Bild</th><th>DJ</th><th>Login</th><th>Sendung</th><th>Status</th><th>Aktion</th></tr>'+d.djs.map(x=>`<tr><td>${x.avatar_url?'<img src="'+esc(x.avatar_url)+'" alt="" style="width:38px;height:38px;object-fit:cover;border-radius:50%">':'🎧'}</td><td>${esc(x.display_name)}</td><td>${esc(x.username)}</td><td>${esc(x.show_day)} ${esc(x.show_time)}</td><td>${x.active?'Aktiv':'Deaktiviert'}</td><td><button onclick="toggleDJ(${x.id},${x.active?0:1})">${x.active?'Deaktivieren':'Aktivieren'}</button> <button class="danger" onclick="deleteDJ(${x.id})">Löschen</button></td></tr>`).join('')+'</table>'||'Noch keine DJs angelegt.'}
-async function createDJ(){try{let data={username:djUsername.value, password:djPassword.value, display_name:djDisplayName.value, full_name:djFullName.value, email:djEmail.value, music_style:djStyle.value, show_day:djDay.value, show_time:djTime.value};let d=await api('/api/admin/djs',{method:'POST',body:JSON.stringify(data)});let msg=`🎧 Willkommen bei MALVO.EU RADIO!\n\nDein DJ-Zugang:\nLogin: ${data.username}\nStartpasswort: ${data.password}\nDJ-Portal: https://malvo-eu-radio.ethiodeploy.app/dj\n\nDJ-Name: ${data.display_name}\nSendetag: ${data.show_day||'Noch offen'}\nSendezeit: ${data.show_time||'Noch offen'}\nMusikrichtung: ${data.music_style||'Noch offen'}\n\nBitte melde dich an und ändere dein Startpasswort nach dem ersten Login.\n\nMALVO.EU RADIO – DEIN SOUND. DEIN MOMENT!`;djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});djPassword.value='';await djs();note('DJ-Konto erstellt. Nachricht wurde zum Kopieren bereitgestellt.')}catch(e){note(e.message)}}
-async function toggleDJ(id,active){try{await api('/api/admin/djs/'+id,{method:'PATCH',body:JSON.stringify({active:!!active})});await djs()}catch(e){note(e.message)}}
-async function deleteDJ(id){if(!confirm('DJ-Konto wirklich löschen?'))return;try{await api('/api/admin/djs/'+id,{method:'DELETE'});await djs()}catch(e){note(e.message)}}
-async function radio(){let d=await api('/api/admin/radio');radioName.value=d.radio_name;streamUrl.value=d.stream_url;radioDesc.value=d.radio_description;radioStatus.textContent='Radio-Einstellungen aus der Datenbank geladen.'}
-async function saveRadio(){try{await api('/api/admin/radio',{method:'POST',body:JSON.stringify({radio_name:radioName.value,stream_url:streamUrl.value,radio_description:radioDesc.value})});note('Radio-Einstellungen gespeichert')}catch(e){note(e.message)}}
-async function schedule(){let d=await api('/api/admin/schedule');scheduleList.innerHTML=d.items.map(x=>'<div class="panel"><b>'+esc(x.title)+'</b> · '+esc(x.dj_name)+'<p>'+esc(x.starts_at)+' – '+esc(x.ends_at)+'</p><p>'+esc(x.description||'')+'</p><button class="danger" onclick="deleteSchedule('+x.id+')">Termin löschen</button></div>').join('')||'Noch keine Sendungen geplant.'}
-async function createSchedule(){try{if(!scheduleDj.value)throw Error('Bitte zuerst einen aktiven DJ anlegen.');await api('/api/admin/schedule',{method:'POST',body:JSON.stringify({dj_id:Number(scheduleDj.value),title:scheduleTitle.value,starts_at:scheduleStart.value,ends_at:scheduleEnd.value,description:scheduleDescription.value})});scheduleTitle.value='';scheduleDescription.value='';await schedule();note('Sendetermin gespeichert.')}catch(e){note(e.message)}}
-async function deleteSchedule(id){if(!confirm('Sendetermin löschen?'))return;try{await api('/api/admin/schedule/'+id,{method:'DELETE'});await schedule()}catch(e){note(e.message)}}
-async function wishes(){let d=await api('/api/admin/wishes');wishList.innerHTML=d.wishes.map(w=>`<div class="panel"><b>#${w.id} – ${esc(w.song_title)}</b><p>${esc(w.artist||'Interpret unbekannt')} · Wunsch von ${esc(w.requester)}</p><p>${esc(w.message||'')}</p><small>${w.created_at} · Status: ${esc(w.status)}</small><p><button onclick="updateWish(${w.id},'done')">Erledigt</button> <button onclick="updateWish(${w.id},'new')">Wieder öffnen</button> <button class="danger" onclick="deleteWish(${w.id})">Löschen</button></p></div>`).join('')||'Noch keine Hörerwünsche eingegangen.'}
-async function updateWish(id,status){try{await api('/api/admin/wishes/'+id,{method:'PATCH',body:JSON.stringify({status})});await wishes()}catch(e){note(e.message)}}
-async function deleteWish(id){if(!confirm('Diesen Wunsch wirklich löschen?'))return;try{await api('/api/admin/wishes/'+id,{method:'DELETE'});await wishes()}catch(e){note(e.message)}}
-async function tickets(){let d=await api('/api/admin/tickets');ticketList.innerHTML=d.tickets.map(t=>`<div class="panel"><b>#${t.id} – ${esc(t.subject)}</b><p>${esc(t.message)}</p><small>${esc(t.created_by)} · ${t.created_at} · ${t.status}</small><p>${t.staff_reply?esc(t.staff_reply):''}</p><textarea id="reply${t.id}" placeholder="Antwort / Notiz"></textarea><select id="status${t.id}"><option ${t.status==='open'?'selected':''}>open</option><option ${t.status==='in_progress'?'selected':''}>in_progress</option><option ${t.status==='closed'?'selected':''}>closed</option></select><button onclick="updateTicket(${t.id})">Aktualisieren</button></div>`).join('')||'Keine Tickets'}
-async function updateTicket(id){try{await api('/api/admin/tickets/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('status'+id).value,staff_reply:document.getElementById('reply'+id).value})});await tickets();note('Ticket aktualisiert')}catch(e){note(e.message)}}
-async function website(){let d=await api('/api/admin/website');maintenance.value=d.maintenance_mode;maintenanceMessage.value=d.maintenance_message;announcement.value=d.announcement}
-async function saveWebsite(){try{await api('/api/admin/website',{method:'POST',body:JSON.stringify({maintenance_mode:maintenance.value,maintenance_message:maintenanceMessage.value,announcement:announcement.value})});note('Website-Einstellungen gespeichert')}catch(e){note(e.message)}}
-async function keys(){let d=await api('/api/admin/api-keys');keyList.innerHTML='<table><tr><th>Name</th><th>Prefix</th><th>Erstellt</th><th></th></tr>'+d.keys.map(k=>`<tr><td>${esc(k.label)}</td><td>${esc(k.token_prefix)}</td><td>${k.created_at}</td><td><button class="danger" onclick="revokeKey(${k.id})">Widerrufen</button></td></tr>`).join('')+'</table>'}
-async function createKey(){try{let d=await api('/api/admin/api-keys',{method:'POST',body:JSON.stringify({label:apiLabel.value})});newToken.textContent='Diesen Schlüssel jetzt sicher kopieren – er wird nur einmal angezeigt: '+d.token;apiLabel.value='';await keys()}catch(e){note(e.message)}}
-async function revokeKey(id){try{await api('/api/admin/api-keys/'+id,{method:'DELETE'});await keys()}catch(e){note(e.message)}}
-async function audit(){let d=await api('/api/admin/audit');auditList.innerHTML=d.logs.map(x=>`<p>${x.created_at} · ${esc(x.actor)} · ${esc(x.action)} · ${esc(x.details||'')}</p>`).join('')||'Keine Einträge'}
-async function backup(){try{let r=await fetch('/api/admin/backup');if(!r.ok){let d=await r.json();throw Error(d.error||'Backup fehlgeschlagen')}let b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='malvo-backup.json';a.click();URL.revokeObjectURL(a.href)}catch(e){note(e.message)}}
-(async()=>{try{await token();let d=await api('/api/auth/me');if(d.authenticated&&d.is_admin)showApp();else if(d.authenticated)note('Dieses Konto hat keinen Admin-Zugriff.')}catch(e){note(e.message)}})();
-</script></body></html>"""
-
-
-@app.get("/admin")
-def admin_dashboard():
-    # Static HTML/CSS/JS — not a Jinja template (}} in CSS/JS caused 500 with render_template_string).
-    return Response(ADMIN_HTML, mimetype="text/html; charset=utf-8")
-
-
-# =========================================================
-# WEBSITE / MAINTENANCE
-# =========================================================
-
-@app.before_request
-def maintenance_gate():
-    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin", "/team") or request.path.startswith("/api/team/") or request.path.startswith("/api/bot/"):
-        return None
-    if request.path.startswith("/api/admin/") and session.get("moderator") == ADMIN_USERNAME:
-        return None
-    if setting_get("site_settings", "maintenance_mode", "false").lower() == "true":
-        if request.path.startswith("/api/"):
-            return jsonify(error="Wartungsmodus aktiv.", maintenance=True), 503
-        return (
-            "<!doctype html><html lang='de'><meta charset='utf-8'><title>Wartung</title>"
-            "<body style='background:#090b16;color:white;font:18px Arial;text-align:center;padding:12vh 20px'>"
-            "<h1>📻 MALVO.EU RADIO</h1><h2>Wir sind kurz offline.</h2><p>"
-            + setting_get("site_settings", "maintenance_message", "Wir sind bald wieder da.")
-            + "</p></body></html>",
-            503,
-        )
-    return None
-
-
-@app.get("/")
-def index():
-    return send_from_directory(BASE_DIR, "index.html")
-
-
-@app.get("/impressum")
-def impressum():
-    return send_from_directory(BASE_DIR, "impressum.html")
-
-
-@app.get("/team")
-def team_page():
-    return send_from_directory(BASE_DIR, "team.html")
-
-
-def team_unlocked():
-    return bool(session.get("team_access"))
-
-
-@app.get("/api/team/status")
-def team_access_status():
-    return jsonify(unlocked=team_unlocked())
-
-
-@app.post("/api/team/unlock")
-@limiter.limit("10 per minute")
-def team_unlock():
-    data = json_body()
-    code = str(data.get("code", "")).strip()
-    if len(code) < 6 or len(code) > 200:
-        return jsonify(error="Ungültiger Zugangscode."), 400
-    matched = None
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, label, code_hash FROM team_access_codes WHERE active=1")
-            rows = cur.fetchall()
-            for row in rows:
-                try:
-                    password_hasher.verify(row["code_hash"], code)
-                    matched = row
-                    break
-                except (VerifyMismatchError, VerificationError):
-                    continue
-            if not matched:
-                return jsonify(error="Zugangscode ist falsch."), 403
-            cur.execute("UPDATE team_access_codes SET last_used_at=NOW() WHERE id=%s", (matched["id"],))
-    session.permanent = True
-    session["team_access"] = True
-    session["team_access_label"] = matched["label"]
-    session["team_access_id"] = matched["id"]
-    audit("team", "team_unlock", f"Code '{matched['label']}' (ID {matched['id']})")
-    return jsonify(ok=True, label=matched["label"])
-
-
-@app.post("/api/team/lock")
-def team_lock():
-    session.pop("team_access", None)
-    session.pop("team_access_label", None)
-    session.pop("team_access_id", None)
-    return jsonify(ok=True)
-
-
-
-def bot_api_authorized():
-    """Authorization: Bearer <TEAM_BOT_API_KEY> oder X-Malvo-Bot-Key."""
-    if not TEAM_BOT_API_KEY or len(TEAM_BOT_API_KEY) < 24:
-        return False
-    auth = request.headers.get("Authorization", "")
-    header_key = request.headers.get("X-Malvo-Bot-Key", "")
-    token = ""
-    if auth.lower().startswith("bearer "):
-        token = auth[7:].strip()
-    elif header_key:
-        token = header_key.strip()
-    return bool(token and secrets.compare_digest(token, TEAM_BOT_API_KEY))
-
-
-@app.post("/api/bot/team-codes")
-@limiter.limit("30 per hour")
-def bot_issue_team_code():
-    """
-    Bot-Endpoint: erzeugt einen individuellen Team-Zugangscode.
-    Auth: Authorization: Bearer <TEAM_BOT_API_KEY>
-    Body: { "label": "DJ Max", "user_id": "malvo-user-id" }
-    Antwort enthält den Klartext-Code genau einmal.
-    """
-    if not bot_api_authorized():
-        return jsonify(error="Nicht autorisiert."), 401
-    data = json_body()
-    label = str(data.get("label", "Team")).strip()[:80] or "Team"
-    issued_to = str(data.get("user_id", data.get("issued_to", ""))).strip()[:120]
-    # Starker einmaliger Code (ohne leicht verwechselbare Zeichen)
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    raw = "".join(secrets.choice(alphabet) for _ in range(10))
-    code = f"MALVO-{raw[:5]}-{raw[5:]}"
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO team_access_codes (label, code_hash, issued_to, active) VALUES (%s,%s,%s,1)",
-                (label, password_hasher.hash(code), issued_to)
-            )
-            code_id = cur.lastrowid
-    audit("bot", "team_code_issued", f"{label} → {issued_to or '—'} (ID {code_id})")
-    return jsonify(
-        ok=True,
-        id=code_id,
-        label=label,
-        code=code,
-        portal_url=f"{RADIO_PUBLIC_URL}/team",
-        message=(
-            f"🎧 Dein Zugang zum MALVO.EU RADIO Team-Portal\n\n"
-            f"Link: {RADIO_PUBLIC_URL}/team\n"
-            f"Code: {code}\n\n"
-            f"Bitte den Code privat halten. Bei Fragen melde dich beim Radio-Team."
-        )
-    ), 201
-
-
-@app.post("/api/bot/team-codes/revoke")
-@limiter.limit("30 per hour")
-def bot_revoke_team_codes():
-    """Bot kann Codes eines Users deaktivieren. Body: { "user_id": "..." }"""
-    if not bot_api_authorized():
-        return jsonify(error="Nicht autorisiert."), 401
-    user_id = str(json_body().get("user_id", "")).strip()[:120]
-    if not user_id:
-        return jsonify(error="user_id fehlt."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE team_access_codes SET active=0 WHERE issued_to=%s AND active=1",
-                (user_id,)
-            )
-            changed = cur.rowcount
-    audit("bot", "team_codes_revoked", f"user {user_id}: {changed}")
-    return jsonify(ok=True, revoked=changed)
-
-@app.get("/api/team/members")
-def team_members_protected():
-    """Team-Liste nur mit gültigem Zugangscode (Session)."""
-    if not team_unlocked():
-        return jsonify(error="Bitte zuerst den Team-Zugangscode eingeben."), 401
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT id,display_name,music_style,show_day,show_time,bio,
-                                   CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
-                           FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
-            rows = cur.fetchall()
-    return jsonify(djs=rows, access_label=session.get("team_access_label", ""))
-
-
-# Admin: Team-Codes verwalten
-@app.get("/api/admin/team-codes")
-@admin_required
-def admin_list_team_codes():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT id,label,issued_to,active,created_at,last_used_at
-                           FROM team_access_codes ORDER BY id DESC""")
-            rows = cur.fetchall()
-    for row in rows:
-        row["created_at"] = now_iso(row["created_at"])
-        row["last_used_at"] = now_iso(row["last_used_at"]) if row.get("last_used_at") else None
-    return jsonify(codes=rows)
-
-
-@app.post("/api/admin/team-codes")
-@admin_required
-@csrf_required
-@limiter.limit("20 per hour")
-def admin_create_team_code():
-    data = json_body()
-    label = str(data.get("label", "Team")).strip()[:80] or "Team"
-    code = str(data.get("code", "")).strip()
-    if len(code) < 6 or len(code) > 200:
-        return jsonify(error="Der Code muss mindestens 6 Zeichen haben."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO team_access_codes (label, code_hash, active) VALUES (%s,%s,1)",
-                (label, password_hasher.hash(code))
-            )
-            code_id = cur.lastrowid
-    audit(current_user(), "team_code_created", f"{label} (ID {code_id})")
-    return jsonify(ok=True, id=code_id, label=label), 201
-
-
-@app.patch("/api/admin/team-codes/<int:code_id>")
-@admin_required
-@csrf_required
-def admin_toggle_team_code(code_id):
-    active = 1 if json_body().get("active") else 0
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE team_access_codes SET active=%s WHERE id=%s", (active, code_id))
-            if not cur.rowcount:
-                return jsonify(error="Code nicht gefunden."), 404
-    audit(current_user(), "team_code_toggled", f"ID {code_id}: active={active}")
-    return jsonify(ok=True)
-
-
-@app.delete("/api/admin/team-codes/<int:code_id>")
-@admin_required
-@csrf_required
-def admin_delete_team_code(code_id):
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM team_access_codes WHERE id=%s", (code_id,))
-            if not cur.rowcount:
-                return jsonify(error="Code nicht gefunden."), 404
-    audit(current_user(), "team_code_deleted", f"ID {code_id}")
-    return jsonify(ok=True)
-
-
-
-@app.get("/health")
-def health():
-    try:
-        with db() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT 1")
-                cur.fetchone()
-        return jsonify(ok=True, service="MALVO Radio Backend", database="online")
-    except Exception:
-        app.logger.exception("MySQL health check failed")
-        return jsonify(ok=False, service="MALVO Radio Backend", database="offline"), 503
-
-
-# =========================================================
-# AUTH
-# =========================================================
-
-@app.get("/api/auth/csrf")
-def get_csrf():
-    if not session.get("csrf_token"):
-        session["csrf_token"] = secrets.token_urlsafe(32)
-    session.permanent = True
-    return jsonify(csrf_token=session["csrf_token"])
-
-
-@app.get("/api/auth/me")
-def who_am_i():
-    username = current_user()
-    return jsonify(authenticated=bool(username), username=username, is_admin=bool(username == ADMIN_USERNAME))
-
-
-@app.post("/api/auth/login")
-@limiter.limit("5 per minute")
-@csrf_required
-def login():
-    data = json_body()
-    username = str(data.get("username", "")).strip()[:80]
-    password = data.get("password", "")
-    if not username or not isinstance(password, str) or not password or len(password) > 1024:
-        return jsonify(error="Benutzername oder Passwort falsch."), 401
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT password_hash FROM moderators WHERE username=%s", (username,))
-            row = cur.fetchone()
-    if not row:
-        return jsonify(error="Benutzername oder Passwort falsch."), 401
-    try:
-        password_hasher.verify(row["password_hash"], password)
-    except (VerifyMismatchError, VerificationError):
-        return jsonify(error="Benutzername oder Passwort falsch."), 401
-    session.clear()
-    session["moderator"] = username
-    session["csrf_token"] = secrets.token_urlsafe(32)
-    session.permanent = True
-    audit(username, "login", "Anmeldung erfolgreich")
-    return jsonify(ok=True, username=username, is_admin=(username == ADMIN_USERNAME), csrf_token=session["csrf_token"])
-
-
-@app.post("/api/auth/logout")
-@moderator_required
-@csrf_required
-def logout():
-    actor = current_user()
-    session.clear()
-    audit(actor, "logout", "Abmeldung")
-    return jsonify(ok=True)
-
-
-@app.post("/api/auth/password")
-@moderator_required
-@csrf_required
-@limiter.limit("5 per hour")
-def change_password():
-    data = json_body()
-    old_password = data.get("old_password", "")
-    new_password = data.get("new_password", "")
-    if not isinstance(old_password, str) or not isinstance(new_password, str) or len(new_password) < 14:
-        return jsonify(error="Das neue Passwort muss mindestens 14 Zeichen haben."), 400
-    username = current_user()
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT password_hash FROM moderators WHERE username=%s", (username,))
-            row = cur.fetchone()
-            if not row:
-                return jsonify(error="Benutzer nicht gefunden."), 404
-            try:
-                password_hasher.verify(row["password_hash"], old_password)
-            except (VerifyMismatchError, VerificationError):
-                return jsonify(error="Das bisherige Passwort ist falsch."), 400
-            cur.execute("UPDATE moderators SET password_hash=%s WHERE username=%s",
-                        (password_hasher.hash(new_password), username))
-    audit(username, "password_changed", "Eigenes Passwort geändert")
-    return jsonify(ok=True)
-
-
-# =========================================================
-# ADMIN - USERS
-# =========================================================
-
-@app.get("/api/admin/users")
-@admin_required
-def admin_list_users():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT username,`role`,created_at FROM moderators ORDER BY created_at DESC")
-            users = cur.fetchall()
-    for user in users:
-        user["created_at"] = now_iso(user["created_at"])
-        user["protected"] = user["username"] == ADMIN_USERNAME
-    return jsonify(ok=True, users=users, count=len(users))
-
-
-@app.post("/api/admin/users")
-@admin_required
-@csrf_required
-@limiter.limit("10 per hour")
-def admin_create_user():
-    data = json_body()
-    username = str(data.get("username", "")).strip()
-    password = data.get("password", "")
-    if len(username) < 3 or len(username) > 80:
-        return jsonify(error="Der Benutzername muss 3 bis 80 Zeichen haben."), 400
-    if username == ADMIN_USERNAME:
-        return jsonify(error="Dieser Benutzername ist reserviert."), 400
-    if not isinstance(password, str) or len(password) < 14 or len(password) > 1024:
-        return jsonify(error="Das Passwort muss mindestens 14 Zeichen haben."), 400
-    try:
-        with db() as conn:
-            with conn.cursor() as cur:
-                cur.execute("INSERT INTO moderators (username,password_hash,`role`) VALUES (%s,%s,'moderator')",
-                            (username, password_hasher.hash(password)))
-    except pymysql.err.IntegrityError:
-        return jsonify(error="Dieser Benutzername existiert bereits."), 409
-    audit(current_user(), "user_created", username)
-    return jsonify(ok=True, message="Moderator wurde erstellt.", username=username), 201
-
-
-@app.delete("/api/admin/users/<username>")
-@admin_required
-@csrf_required
-@limiter.limit("20 per hour")
-def admin_delete_user(username):
-    username = username.strip()
-    if not username or username == ADMIN_USERNAME or username == current_user():
-        return jsonify(error="Dieses geschützte Admin-Konto kann nicht gelöscht werden."), 403
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM moderators WHERE username=%s AND username<>%s",
-                        (username, ADMIN_USERNAME))
-            deleted = cur.rowcount
-    if not deleted:
-        return jsonify(error="Moderator wurde nicht gefunden."), 404
-    audit(current_user(), "user_deleted", username)
-    return jsonify(ok=True, username=username)
-
-
-# =========================================================
-# DJ PORTAL - separate DJ accounts and sessions
-# =========================================================
-
-DJ_PORTAL_HTML = r"""<!doctype html>
+<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MALVO.EU RADIO – DJ Portal</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MALVO.EU RADIO – Weihnachtsstream</title>
+<meta name="description" content="Frohe Weihnachten mit MALVO.EU RADIO – Weihnachtsstimmung, Musik, DJs und Wünsche live im Stream.">
+<meta name="theme-color" content="#102018">
+<meta property="og:title" content="malvo.eu radio – Dein Sound. Live aus dem Studio.">
+<meta property="og:description" content="Musik, Mixsets und Wünsche aus der Community – direkt vom DJ-Pult.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0d14'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23ff4fd8'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%230b0d14'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{
-  --bg:#0b0d14;
-  --bg2:#11141f;
-  --card:#151827;
-  --card2:#1a1f32;
-  --line:#2a3050;
-  --line2:#3a4262;
-  --text:#f0f2ff;
-  --soft:#c5c9dc;
-  --mute:#8b93b0;
-  --cyan:#22e3ff;
-  --cyan-dim:rgba(34,227,255,.12);
-  --pink:#ff4fd8;
-  --pink-dim:rgba(255,79,216,.12);
-  --green:#2d8a59;
-  --danger:#ff4fd8;
-  --radius:18px;
-  --shadow:0 18px 40px rgba(0,0,0,.28);
-}
-*{box-sizing:border-box}
-html,body{margin:0;padding:0}
-body{
-  min-height:100vh;
-  background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, #1a2248 0%, transparent 55%),
-    radial-gradient(ellipse 40% 30% at 90% 20%, rgba(34,227,255,.06) 0%, transparent 50%),
-    var(--bg);
-  color:var(--text);
-  font:15px/1.5 'Space Grotesk', system-ui, sans-serif;
-}
-a{color:var(--cyan);text-decoration:none}
-a:hover{text-decoration:underline}
+:root{--bg:#09130f;--card:#111f19;--line:#294638;--text:#f4f3e9;--soft:#c9d6cb;--mute:#a5b8a9;--cyan:#d8b45a;--pink:#c94c58;--green:#2d8a59;--gold:#e7c875}
+body.normal-design{--bg:#0b0d14;--card:#151827;--line:#292e48;--text:#f5f6ff;--soft:#c5c9dc;--mute:#9299b5;--cyan:#35d8ff;--pink:#ff4fd8;--green:#2d8a59;--gold:#e7c875}
+body.normal-design{background:radial-gradient(ellipse at 50% 0%,#20264a 0%,var(--bg) 58%)}
+body.normal-design .holiday-banner,body.normal-design .snow{display:none!important}
+body.normal-design header{border-bottom-color:var(--line)}
+body.normal-design header:after{content:none}
+body.newyear-design{--bg:#100b20;--card:#1b1430;--line:#49336c;--text:#fff8ff;--soft:#e1d3ef;--mute:#b8a5ce;--cyan:#f4d36f;--pink:#d66bff;--green:#2d8a59;--gold:#ffd86b;background:radial-gradient(ellipse at 50% 0%,#45205f 0%,#17102a 48%,var(--bg) 82%)}
+body.newyear-design .holiday-banner,body.newyear-design .snow{display:none!important}
+body.newyear-design header{border-bottom-color:#74519a}
+body.newyear-design header:after{content:"✦  ✧  🎆  ✧  ✦";color:var(--gold)}
+body.newyear-design .badge{border-color:var(--gold);color:var(--gold);background:#332044}
+body.newyear-design #play{background:linear-gradient(135deg,#ffe28a,#d66bff)}
+body.newyear-design .player,body.newyear-design .day,body.newyear-design .wish{border-color:#61427e}
+body.newyear-design .newyear-countdown{border-color:#d19aff;background:linear-gradient(115deg,#25143f,#3c1b55 55%,#21153e);box-shadow:0 12px 45px #a84bff22}
+body.newyear-design .firework-burst i{box-shadow:0 -25px #ffe58a,18px -18px #ff70db,25px 0 #72e8ff,18px 18px #ffe58a,0 25px #ff70db,-18px 18px #72e8ff,-25px 0 #ffe58a,-18px -18px #ff70db}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#183626 0%,var(--bg) 58%);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif}
+a{color:var(--mute);text-decoration:none}a:hover{color:var(--cyan)}
+button,input{font-family:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:8px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 clamp(18px,4vw,48px) 48px;display:flex;flex-direction:column;gap:56px}
+header{display:flex;align-items:center;justify-content:space-between;min-height:80px;gap:16px;flex-wrap:wrap;border-bottom:1px solid #31533d;position:relative}header:after{content:"✦  ✧  ✦  ✧  ✦";position:absolute;left:0;right:0;bottom:-13px;text-align:center;color:var(--gold);font-size:13px;letter-spacing:16px;pointer-events:none}
+.logo{font-size:24px;font-weight:700}.logo span{color:var(--pink)}
+nav{display:flex;gap:24px;font-size:15px;flex-wrap:wrap}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.col{display:flex;flex-direction:column;gap:24px}
+.badge{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;padding:8px 16px;border:1px solid var(--gold);border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1.5px;color:var(--gold);background:#263b2b}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--pink);animation:pulse 1.2s ease-in-out infinite alternate}
+h1{margin:0;font-size:clamp(38px,6vw,64px);line-height:1.05}h1 span{color:var(--cyan)}
+h2{margin:0;font-size:clamp(26px,4vw,36px)}
+.lead{margin:0;font-size:18px;line-height:1.6;color:var(--soft);max-width:480px}
+.player{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:20px;max-width:520px}
+.prow{display:flex;align-items:center;gap:16px}
+#play{width:64px;height:64px;border-radius:50%;border:0;background:var(--cyan);color:var(--bg);display:flex;align-items:center;justify-content:center;flex:none;transition:transform .15s}
+#play:hover{transform:scale(1.06)}#play:active{transform:scale(.95)}
+.meta{display:flex;flex-direction:column;gap:4px;min-width:0}.meta small{font-size:12px;letter-spacing:1.5px;color:var(--mute)}
+#title{font-size:20px;font-weight:700;overflow-wrap:anywhere}#artist{font-size:15px;color:var(--soft)}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--pink))}
+.vol{display:flex;align-items:center;gap:12px;color:var(--soft);font-size:14px}
+input[type=range]{flex:1;accent-color:var(--cyan)}
+.art{display:flex;align-items:center;justify-content:center;position:relative;height:460px}
+.glow{position:absolute;width:420px;max-width:100%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#ff4fd855,transparent 70%)}
+.cover{position:relative;width:min(300px,42vw);aspect-ratio:1;border-radius:24px;background:linear-gradient(135deg,var(--cyan),#7a3dff 55%,var(--pink));box-shadow:0 20px 60px #000a;display:flex;align-items:flex-end;padding:20px;margin-right:-70px;z-index:2;font-size:22px;font-weight:700;color:var(--bg)}
+.disc{width:min(300px,42vw);aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle at center,#0a0a0f 0,#0a0a0f 3px,#171a26 4px,#0a0a0f 6px);display:flex;align-items:center;justify-content:center;box-shadow:0 20px 60px #000a;animation:spin 8s linear infinite;animation-play-state:paused}
+.playing .disc{animation-play-state:running}
+.disc i{width:32%;aspect-ratio:1;border-radius:50%;background:var(--pink);display:flex;align-items:center;justify-content:center}.disc i b{width:15%;aspect-ratio:1;border-radius:50%;background:var(--bg)}
+.sh{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}.sh span{color:var(--mute);font-size:15px}
+section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 
-/* Header */
-.top{
-  position:sticky;top:0;z-index:20;
-  display:flex;align-items:center;justify-content:space-between;gap:16px;
-  padding:18px 6%;
-  background:rgba(11,13,20,.82);
-  backdrop-filter:blur(18px);
-  border-bottom:1px solid var(--line);
-}
-.brand{display:flex;align-items:center;gap:12px}
-.brand-badge{
-  width:42px;height:42px;border-radius:12px;
-  background:linear-gradient(135deg,var(--cyan),var(--pink));
-  display:grid;place-items:center;font-size:20px;
-  box-shadow:0 0 24px rgba(34,227,255,.25);
-}
-.brand h1{margin:0;font-size:1.15rem;font-weight:700;letter-spacing:.2px}
-.brand p{margin:2px 0 0;font-size:.78rem;color:var(--mute)}
+.team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.team-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;align-items:center;gap:16px;min-width:0;transition:transform .2s,border-color .2s}
+.team-card:hover{transform:translateY(-3px);border-color:var(--cyan)}
+.team-avatar{width:64px;height:64px;flex:none;border-radius:50%;display:grid;place-items:center;object-fit:cover;background:linear-gradient(135deg,var(--cyan),var(--pink));color:#0b0d14;font-size:23px;font-weight:700}
+.team-info{display:flex;flex-direction:column;gap:5px;min-width:0}
+.team-info b{font-size:18px;overflow-wrap:anywhere}
+.team-info span{font-size:14px;color:var(--soft)}
+.team-info small{font-size:12px;color:var(--mute)}
 
-/* Layout */
-main{max-width:920px;margin:0 auto;padding:28px 18px 60px}
-
-/* Notice */
-#notice{
-  min-height:0;
-  margin:0 0 16px;
-  padding:0;
-  border-radius:12px;
-  color:var(--soft);
-  font-size:.92rem;
-  transition:all .2s;
+ .team-more{display:inline-flex;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;color:var(--cyan);font-weight:700;transition:transform .2s,box-shadow .2s}.team-more:hover{transform:translateY(-3px);box-shadow:0 0 22px #35d8ff33}
+/* MALVO Team: sanfte Neon-Eingangsanimation */
+@keyframes teamCardEnter{
+  from{opacity:0;transform:translateY(24px) scale(.97);filter:blur(5px)}
+  to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
 }
-#notice:not(:empty){
-  padding:12px 16px;
-  background:var(--cyan-dim);
-  border:1px solid rgba(34,227,255,.25);
-  color:var(--cyan);
+@keyframes teamAvatarGlow{
+  0%,100%{box-shadow:0 0 0 rgba(34,227,255,0);border-color:rgba(34,227,255,.35)}
+  50%{box-shadow:0 0 22px rgba(34,227,255,.42),0 0 34px rgba(190,75,255,.18);border-color:var(--cyan)}
 }
-
-/* Cards */
-.card{
-  background:linear-gradient(160deg,var(--card) 0%, var(--card2) 100%);
-  border:1px solid var(--line);
-  border-radius:var(--radius);
-  padding:22px 22px 20px;
-  margin-bottom:16px;
-  box-shadow:var(--shadow);
-}
-.card h2{
-  margin:0 0 6px;
-  font-size:1.2rem;
-  font-weight:700;
-}
-.card h3{
-  margin:0 0 14px;
-  font-size:1rem;
-  font-weight:600;
-  display:flex;align-items:center;gap:8px;
-}
-.card .sub{margin:0 0 18px;color:var(--mute);font-size:.9rem}
-
-/* Login */
-#login{max-width:420px;margin:40px auto}
-#login .card{padding:28px 26px}
-.logo-row{
-  text-align:center;margin-bottom:22px;
-}
-.logo-row .icon{
-  width:64px;height:64px;border-radius:18px;margin:0 auto 14px;
-  background:linear-gradient(135deg,var(--cyan),var(--pink));
-  display:grid;place-items:center;font-size:28px;
-  box-shadow:0 0 32px rgba(34,227,255,.3);
-}
-.logo-row h2{margin:0;font-size:1.35rem}
-.logo-row p{margin:6px 0 0;color:var(--mute);font-size:.9rem}
-
-/* Form */
-label{
-  display:block;
-  margin:0 0 6px;
-  font-size:.78rem;
-  font-weight:500;
-  color:var(--mute);
-  letter-spacing:.3px;
-  text-transform:uppercase;
-}
-input,textarea,select{
-  width:100%;
-  padding:13px 14px;
-  margin:0 0 14px;
-  border-radius:12px;
-  border:1px solid var(--line2);
-  background:#0c0f1a;
-  color:var(--text);
-  font:inherit;
-  transition:border-color .15s, box-shadow .15s;
-}
-input:focus,textarea:focus,select:focus{
-  outline:none;
-  border-color:var(--cyan);
-  box-shadow:0 0 0 3px rgba(34,227,255,.15);
-}
-textarea{min-height:110px;resize:vertical}
-
-/* Buttons */
-button,.btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:8px;
-  padding:12px 18px;
-  border:0;
-  border-radius:12px;
-  background:linear-gradient(135deg,var(--cyan),#1ab8d4);
-  color:#0b0d14;
-  font:600 0.95rem 'Space Grotesk', system-ui, sans-serif;
-  cursor:pointer;
-  transition:transform .12s, box-shadow .12s, filter .12s;
-  box-shadow:0 6px 20px rgba(34,227,255,.2);
-}
-button:hover,.btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
-button:active{transform:translateY(0)}
-button.ghost{
-  background:transparent;
-  color:var(--soft);
-  border:1px solid var(--line2);
-  box-shadow:none;
-}
-button.ghost:hover{border-color:var(--cyan);color:var(--cyan);filter:none}
-button.danger{
-  background:linear-gradient(135deg,var(--pink),#d63ab8);
-  color:#0b0d14;
-  box-shadow:0 6px 20px rgba(255,79,216,.2);
-}
-button.full{width:100%}
-.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
-
-/* Portal header row */
-.portal-head{
-  display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
-  margin-bottom:6px;
-}
-.portal-head h2{margin:0;font-size:1.35rem}
-.portal-head .sub{margin:4px 0 0}
-
-/* Info grid */
-.info-grid{
-  display:grid;
-  grid-template-columns:repeat(2,1fr);
-  gap:12px;
-  margin:18px 0 8px;
-}
-@media(min-width:640px){
-  .info-grid{grid-template-columns:repeat(4,1fr)}
-}
-.info-item{
-  background:rgba(12,15,26,.7);
-  border:1px solid var(--line);
-  border-radius:14px;
-  padding:14px 14px 12px;
-}
-.info-item small{
-  display:block;
-  font-size:.72rem;
-  text-transform:uppercase;
-  letter-spacing:.4px;
-  color:var(--mute);
-  margin-bottom:6px;
-}
-.info-item strong{
-  display:block;
-  font-size:1.02rem;
-  font-weight:600;
-  color:var(--text);
-  word-break:break-word;
-}
-#email:not(:empty){
-  display:inline-block;
-  margin-top:8px;
-  padding:6px 12px;
-  background:var(--cyan-dim);
-  border-radius:999px;
-  color:var(--cyan);
-  font-size:.88rem;
+.team-card{position:relative;overflow:hidden;animation:teamCardEnter .65s cubic-bezier(.2,.75,.25,1) both}
+.team-card:nth-child(2){animation-delay:.08s}
+.team-card:nth-child(3){animation-delay:.16s}
+.team-card:nth-child(4){animation-delay:.24s}
+.team-card:nth-child(5){animation-delay:.32s}
+.team-card:nth-child(6){animation-delay:.4s}
+.team-card:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 15%,rgba(34,227,255,.07) 48%,transparent 80%);transform:translateX(-120%);transition:transform .65s ease}
+.team-card:hover{transform:translateY(-7px) scale(1.015);border-color:var(--cyan);box-shadow:0 12px 32px rgba(34,227,255,.12),0 0 18px rgba(190,75,255,.1)}
+.team-card:hover:before{transform:translateX(120%)}
+.team-avatar{border:2px solid rgba(34,227,255,.35);animation:teamAvatarGlow 3.8s ease-in-out infinite;transition:transform .35s ease,box-shadow .35s ease}
+.team-card:hover .team-avatar{transform:scale(1.08) rotate(-3deg);box-shadow:0 0 24px rgba(34,227,255,.45)}
+@media(prefers-reduced-motion:reduce){
+  .team-card,.team-avatar{animation:none!important;transition:none!important}
+  .team-card:hover{transform:none;box-shadow:none}
+  .team-card:before{display:none}
 }
 
-/* Bio */
-.bio-box{
-  background:rgba(12,15,26,.55);
-  border:1px solid var(--line);
-  border-radius:14px;
-  padding:14px 16px;
-  color:var(--soft);
-  min-height:48px;
-  white-space:pre-wrap;
-}
+.list{display:flex;flex-direction:column;gap:8px}
+.tr{display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:12px;background:var(--card)}
+.tr.now{border:1px solid var(--cyan)}.tr .n{width:34px;color:var(--mute);font-size:14px}.tr.now .n{color:var(--cyan);font-size:12px;font-weight:700}
+.tr .th{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,#7a3dff,var(--cyan));flex:none}.tr.now .th{background:linear-gradient(135deg,var(--pink),var(--cyan))}
+.tr .tx{flex:1;min-width:0;display:flex;flex-direction:column}.tr .tx b{font-weight:500;font-size:16px;overflow-wrap:anywhere}.tr.now .tx b{font-weight:700}.tr .tx span{font-size:14px;color:var(--soft)}.tr time{font-size:14px;color:var(--mute)}
+.plan{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px}.day.first{border-color:var(--cyan)}
+.day small{font-size:13px;letter-spacing:1.5px;color:var(--mute);font-weight:700}.day.first small{color:var(--cyan)}.day b{font-weight:500;font-size:16px}.day span{font-size:14px;color:var(--soft)}
+.empty{color:var(--mute);padding:8px 2px}
+.wish{width:100%;max-width:560px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:32px;display:flex;flex-direction:column;gap:20px}
+.wish p{margin:0;color:var(--soft);font-size:15px;line-height:1.5}.wish label{font-size:14px;color:var(--soft);display:flex;flex-direction:column;gap:6px}
+.wish input[type=text]{height:48px;padding:0 16px;border-radius:12px;border:1px solid #3a4262;background:var(--bg);color:var(--text);font-size:16px}
+.wish button{height:48px;border:0;border-radius:12px;background:linear-gradient(100deg,#b93e4e,#d5a84e);color:#fff;font-size:16px;font-weight:700}.wish button:disabled{opacity:.6}
+#msg{font-size:14px;min-height:20px}.ok{color:var(--cyan)}.err{color:#ff7a90}
+#ann{display:none;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;background:var(--card);color:var(--soft)}
 
-/* Schedule items */
-.sched-item{
-  background:rgba(12,15,26,.7);
-  border:1px solid var(--line);
-  border-radius:14px;
-  padding:14px 16px;
-  margin-bottom:10px;
-}
-.sched-item:last-child{margin-bottom:0}
-.sched-item b{display:block;font-size:1rem;margin-bottom:4px}
-.sched-item .when{color:var(--cyan);font-size:.88rem;margin-bottom:4px}
-.sched-item .desc{color:var(--mute);font-size:.9rem;margin:0}
+/* ===== Feuerwerk mit Raketen ===== */
+.newyear-countdown{position:relative;overflow:hidden;text-align:center;padding:26px 18px;border:1px solid #6b55a5;border-radius:18px;background:linear-gradient(115deg,#17132e,#21183c 55%,#351c43);box-shadow:0 12px 40px #0006}
+#fireworks{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.rocket{position:absolute;width:4px;height:14px;background:linear-gradient(to top,#ffd166,#fff);border-radius:2px;box-shadow:0 0 8px 2px #ffd166aa;opacity:0;transform:translateX(-50%)}
+.rocket::after{content:"";position:absolute;bottom:-18px;left:50%;width:3px;height:22px;background:linear-gradient(to bottom,#ff9a3c,transparent);transform:translateX(-50%);border-radius:2px;filter:blur(1px)}
+.explosion{position:absolute;width:6px;height:6px;border-radius:50%;transform:translate(-50%,-50%);opacity:0;pointer-events:none}
+.exp-gold{background:#ffe58a;box-shadow:0 -38px #ffe58a,26px -26px #ffd166,38px 0 #ffe58a,26px 26px #ffd166,0 38px #ffe58a,-26px 26px #ffd166,-38px 0 #ffe58a,-26px -26px #ffd166,14px -34px #fff0b3,-14px -34px #fff0b3,34px -14px #ffd166,-34px -14px #ffd166,0 -20px #fff,20px 0 #fff,0 20px #fff,-20px 0 #fff}
+.exp-pink{background:#ff70db;box-shadow:0 -36px #ff70db,24px -24px #ff4fd8,36px 0 #ff70db,24px 24px #ff4fd8,0 36px #ff70db,-24px 24px #ff4fd8,-36px 0 #ff70db,-24px -24px #ff4fd8,12px -30px #ff9ee8,-12px -30px #ff9ee8}
+.exp-cyan{background:#72e8ff;box-shadow:0 -34px #72e8ff,22px -22px #35d8ff,34px 0 #72e8ff,22px 22px #35d8ff,0 34px #72e8ff,-22px 22px #35d8ff,-34px 0 #72e8ff,-22px -22px #35d8ff}
+.exp-purple{background:#c084fc;box-shadow:0 -40px #c084fc,28px -28px #a855f7,40px 0 #c084fc,28px 28px #a855f7,0 40px #c084fc,-28px 28px #a855f7,-40px 0 #c084fc,-28px -28px #a855f7}
+.exp-white{background:#ffffff;box-shadow:0 -30px #fff,20px -20px #f0f0ff,30px 0 #fff,20px 20px #f0f0ff,0 30px #fff,-20px 20px #f0f0ff,-30px 0 #fff,-20px -20px #f0f0ff}
+@keyframes rocket-fly{0%{opacity:0;transform:translateX(-50%) translateY(0) scale(1)}8%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(var(--fly-distance)) scale(.6)}}
+@keyframes explode{0%{transform:translate(-50%,-50%) scale(.15);opacity:0}12%{opacity:1}100%{transform:translate(-50%,-50%) scale(1.5);opacity:0}}
+@media(prefers-reduced-motion:reduce){.rocket,.explosion{animation:none!important;opacity:0}}
 
-/* Links card */
-.links p{margin:0 0 8px;color:var(--soft)}
-.links p:last-child{margin-bottom:0}
-.links code,.links .mono{
-  font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size:.88rem;
-  color:var(--cyan);
-  word-break:break-all;
-}
+.newyear-countdown .eyebrow{color:#d9b8ff;font-size:13px;font-weight:700;letter-spacing:3px}
+.newyear-countdown h2{margin:8px 0;color:#fff;font-size:clamp(22px,4vw,32px)}
+.countdown-grid{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+.countdown-unit{min-width:76px;padding:12px 14px;border:1px solid #7259a8;border-radius:12px;background:#100d20}
+.countdown-unit b{display:block;color:#f2d6ff;font-size:clamp(25px,5vw,36px);font-variant-numeric:tabular-nums}
+.countdown-unit span{color:#c8b9dc;font-size:11px;letter-spacing:1.5px}
+.newyear-countdown p{margin:16px 0 0;color:#ded3ec}
+.holiday-banner{position:relative;overflow:hidden;text-align:center;padding:22px 18px;border:1px solid #8a6b36;border-radius:18px;background:linear-gradient(110deg,#173b2b,#1b2920 55%,#5a2029);box-shadow:0 12px 40px #0006}.holiday-banner strong{display:block;color:#f1d78f;font-size:clamp(20px,3vw,28px);letter-spacing:2px}.holiday-banner p{margin:7px 0 0;color:#f4eee0;font-size:15px}.holiday-banner .holly{color:#e5c777;letter-spacing:8px;margin-bottom:8px}.snow{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:.55;background-image:radial-gradient(2px 2px at 20px 30px,#fff 98%,transparent),radial-gradient(2px 2px at 80px 120px,#fff 98%,transparent),radial-gradient(1.5px 1.5px at 150px 70px,#fff 98%,transparent),radial-gradient(2px 2px at 220px 180px,#fff 98%,transparent);background-size:260px 220px;animation:snowfall 18s linear infinite}@keyframes snowfall{to{background-position:0 440px}}footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:24px;font-size:14px;color:var(--mute)}
+footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}.footer-links{justify-content:center;flex-wrap:wrap}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{from{opacity:1}to{opacity:.45}}
+@media(max-width:900px){.hero{grid-template-columns:1fr}.art{height:340px;order:-1}.cover{margin-right:-50px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
 
-.hidden{display:none!important}
+/* Vollbild-Neujahrsgruß: 01.01.2027, 00:00–06:00 Uhr */
+#newyear-celebration{display:none;position:fixed;inset:0;z-index:99999;min-height:100vh;min-height:100dvh;overflow:hidden;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:radial-gradient(ellipse at center,#281044 0%,#10091c 62%,#07070f 100%);color:#fff}
+#newyear-celebration.active{display:flex}
+#newyear-celebration .ny-title{font-size:clamp(2rem,7vw,5rem);font-weight:800;letter-spacing:.08em;background:linear-gradient(90deg,#c084fc,#67e8f9,#f472b6,#c084fc);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ny-neon 5s ease infinite,ny-pulse 2.8s ease-in-out infinite;z-index:2}
+#newyear-celebration .ny-subtitle{margin-top:14px;font-size:clamp(1.35rem,4.5vw,3rem);font-weight:800;letter-spacing:.08em;color:#e0e7ff;text-shadow:0 0 16px #67e8f9,0 0 36px #f472b6;z-index:2}
+#newyear-celebration .ny-wish{margin-top:20px;color:#c4b5fd;font-size:clamp(1rem,2.8vw,1.5rem);letter-spacing:.06em;z-index:2}
+#newyear-celebration .ny-stars{position:absolute;inset:0;pointer-events:none}
+#newyear-celebration .ny-star{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff,0 0 14px #c084fc;animation:ny-twinkle 2s ease-in-out infinite}
+#newyear-celebration .ny-confetti{position:absolute;top:-20px;width:8px;height:12px;opacity:.85;animation:ny-fall linear infinite}
+#newyear-celebration .ny-bubble{position:absolute;bottom:-30px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#ffffff99,#67e8f926);border:1px solid #ffffff44;animation:ny-rise linear infinite}
+#newyear-celebration .ny-waves{position:absolute;left:50%;top:50%;width:80px;height:80px;border:2px solid #67e8f944;border-radius:50%;transform:translate(-50%,-50%);animation:ny-wave 4.5s ease-out infinite;pointer-events:none}
+#newyear-celebration .ny-waves:nth-of-type(2){animation-delay:1.5s}
+#newyear-celebration .ny-waves:nth-of-type(3){animation-delay:3s}
+#newyear-celebration .ny-firework{position:absolute;width:5px;height:5px;border-radius:50%;pointer-events:none}
+@keyframes ny-neon{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
+@keyframes ny-pulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.035);filter:brightness(1.2)}}
+@keyframes ny-twinkle{0%,100%{opacity:.15;transform:scale(.5)}50%{opacity:1;transform:scale(1.6)}}
+@keyframes ny-fall{to{transform:translateY(110vh) rotate(720deg)}}
+@keyframes ny-rise{to{transform:translateY(-110vh);opacity:0}}
+@keyframes ny-wave{0%{width:80px;height:80px;opacity:.7}100%{width:min(900px,120vw);height:min(900px,120vw);opacity:0}}
+@media(prefers-reduced-motion:reduce){#newyear-celebration *{animation:none!important}}
 
-/* Footer note */
-.foot{
-  text-align:center;
-  margin-top:28px;
-  color:var(--mute);
-  font-size:.82rem;
+</style>
+<style id="malvo-full-page-motion">
+/* MALVO.EU RADIO – dezente Animationen auf der gesamten Startseite */
+body{isolation:isolate}
+body::before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;background:
+radial-gradient(ellipse at 18% 22%,rgba(53,216,255,.13),transparent 34%),
+radial-gradient(ellipse at 82% 68%,rgba(255,79,216,.10),transparent 36%),
+radial-gradient(ellipse at 55% 8%,rgba(122,61,255,.10),transparent 32%);
+background-size:140% 140%;animation:malvo-ambient 22s ease-in-out infinite alternate}
+@keyframes malvo-ambient{0%{background-position:0% 0%;transform:rotate(0deg) scale(1)}100%{background-position:100% 100%;transform:rotate(5deg) scale(1.08)}}
+.logo{animation:malvo-logo-in .9s cubic-bezier(.2,.8,.2,1) both;text-shadow:0 0 22px rgba(53,216,255,.2)}
+@keyframes malvo-logo-in{from{opacity:0;transform:translateY(-15px);filter:blur(7px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}
+header nav a{position:relative;transition:color .25s ease,transform .25s ease}
+header nav a:hover{transform:translateY(-2px);color:var(--cyan)}
+header nav a:after{content:"";position:absolute;left:0;right:100%;bottom:-5px;height:2px;background:linear-gradient(90deg,var(--cyan),var(--pink));transition:right .25s ease}
+header nav a:hover:after{right:0}
+.motion-reveal{opacity:0;transform:translateY(32px) scale(.985);filter:blur(5px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.75,.25,1),filter .8s ease}
+.motion-reveal.is-visible{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+.hero .col>*{animation:malvo-rise-in .8s cubic-bezier(.2,.75,.25,1) both}
+.hero .col>*:nth-child(1){animation-delay:.08s}.hero .col>*:nth-child(2){animation-delay:.18s}
+.hero .col>*:nth-child(3){animation-delay:.28s}.hero .col>*:nth-child(4){animation-delay:.38s}
+.hero .art{animation:malvo-art-in 1.1s .25s cubic-bezier(.2,.75,.25,1) both}
+@keyframes malvo-rise-in{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+@keyframes malvo-art-in{from{opacity:0;transform:translateX(35px) scale(.94)}to{opacity:1;transform:translateX(0) scale(1)}}
+.player{transition:transform .35s ease,border-color .35s ease,box-shadow .35s ease}
+.player:hover{transform:translateY(-4px);border-color:var(--cyan);box-shadow:0 18px 48px rgba(0,0,0,.24),0 0 28px rgba(53,216,255,.10)}
+#play{transition:transform .25s ease,filter .25s ease,box-shadow .25s ease}
+#play:hover{transform:scale(1.09);filter:brightness(1.12);box-shadow:0 0 25px rgba(53,216,255,.35)}
+.art .glow{animation:malvo-glow 5s ease-in-out infinite alternate}
+@keyframes malvo-glow{from{opacity:.55;transform:scale(.88)}to{opacity:1;transform:scale(1.12)}}
+.cover{transition:transform .55s cubic-bezier(.2,.75,.25,1),box-shadow .55s ease}
+.art:hover .cover{transform:translateY(-7px) rotate(-2deg);box-shadow:0 25px 70px #000b,0 0 28px rgba(53,216,255,.16)}
+.tr,.day{animation:malvo-row-in .55s cubic-bezier(.2,.75,.25,1) both;transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
+.tr:nth-child(2),.day:nth-child(2){animation-delay:.08s}.tr:nth-child(3),.day:nth-child(3){animation-delay:.16s}
+.tr:nth-child(4),.day:nth-child(4){animation-delay:.24s}.tr:nth-child(5),.day:nth-child(5){animation-delay:.32s}
+@keyframes malvo-row-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.tr:hover,.day:hover{transform:translateY(-3px);border-color:var(--cyan);box-shadow:0 10px 28px rgba(0,0,0,.18)}
+.wish{transition:transform .35s ease,border-color .35s ease,box-shadow .35s ease}
+.wish:hover{transform:translateY(-4px);border-color:var(--cyan);box-shadow:0 18px 45px rgba(0,0,0,.2),0 0 24px rgba(53,216,255,.08)}
+.wish button,button{transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}
+.wish button:hover,button:not(:disabled):hover{filter:brightness(1.1)}
+.wish button:active,button:not(:disabled):active{transform:scale(.97)}
+.holiday-banner,.newyear-countdown{animation:malvo-banner-in .9s .12s both}
+@keyframes malvo-banner-in{from{opacity:0;transform:translateY(-18px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+footer{transition:border-color .3s ease}
+footer a{transition:color .2s ease,text-shadow .2s ease}
+footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
+@media(prefers-reduced-motion:reduce){
+ body::before{animation:none!important}
+ .motion-reveal{opacity:1;transform:none;filter:none;transition:none}
+ .logo,.hero .col>*,.hero .art,.art .glow,.holiday-banner,.newyear-countdown,.tr,.day{animation:none!important}
+ .player,.cover,.wish,.tr,.day,button,header nav a{transition:none!important}
 }
-
-/* ========== Animations ========== */
-@keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(18px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes scaleIn {
-  from { opacity: 0; transform: scale(.94); }
-  to   { opacity: 1; transform: scale(1); }
-}
-@keyframes softGlow {
-  0%, 100% { box-shadow: 0 0 24px rgba(34,227,255,.22); }
-  50%      { box-shadow: 0 0 36px rgba(255,79,216,.28); }
-}
-@keyframes slideDown {
-  from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
-  to   { opacity: 1; max-height: 120px; }
-}
-@keyframes shimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-@keyframes pulseDot {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50%      { transform: scale(1.25); opacity: .7; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-.top {
-  animation: fadeIn .45s ease both;
-}
-#login .card {
-  animation: scaleIn .5s cubic-bezier(.22,1,.36,1) both;
-}
-#portal .card {
-  opacity: 0;
-  animation: fadeInUp .55s cubic-bezier(.22,1,.36,1) both;
-}
-#portal .card:nth-child(1) { animation-delay: .05s; }
-#portal .card:nth-child(2) { animation-delay: .12s; }
-#portal .card:nth-child(3) { animation-delay: .18s; }
-#portal .card:nth-child(4) { animation-delay: .24s; }
-#portal .card:nth-child(5) { animation-delay: .30s; }
-#portal .card:nth-child(6) { animation-delay: .36s; }
-
-.brand-badge {
-  animation: softGlow 3.2s ease-in-out infinite;
-}
-#login .logo-row .icon {
-  animation: softGlow 3.2s ease-in-out infinite, scaleIn .55s cubic-bezier(.22,1,.36,1) both;
-}
-
-.info-item {
-  transition: transform .2s ease, border-color .2s ease, background .2s ease;
-}
-.info-item:hover {
-  transform: translateY(-3px);
-  border-color: rgba(34,227,255,.35);
-  background: rgba(34,227,255,.06);
-}
-
-.sched-item {
-  transition: transform .18s ease, border-color .18s ease;
-}
-.sched-item:hover {
-  transform: translateX(4px);
-  border-color: rgba(34,227,255,.3);
-}
-
-button, .btn {
-  transition: transform .15s ease, box-shadow .2s ease, filter .15s ease, background .2s ease;
-}
-button:hover, .btn:hover {
-  filter: brightness(1.08);
-  transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(34,227,255,.32);
-}
-button:active, .btn:active {
-  transform: translateY(0) scale(.98);
-}
-button.ghost:hover {
-  box-shadow: 0 0 0 1px rgba(34,227,255,.4), 0 8px 20px rgba(34,227,255,.12);
-}
-button.danger:hover {
-  box-shadow: 0 10px 28px rgba(255,79,216,.35);
-}
-
-#notice:not(:empty) {
-  animation: fadeInUp .35s ease both;
-}
-
-input, textarea {
-  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
-}
-input:focus, textarea:focus {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(34,227,255,.18);
-}
-
-.card {
-  transition: border-color .25s ease, box-shadow .25s ease;
-}
-.card:hover {
-  border-color: rgba(42,48,80,.95);
-  box-shadow: 0 22px 48px rgba(0,0,0,.34);
-}
-
-/* subtle loading shimmer for schedule placeholder */
-.sched-loading {
-  background: linear-gradient(90deg, transparent, rgba(34,227,255,.08), transparent);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
-  border-radius: 12px;
-  min-height: 48px;
-}
-
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <div class="brand-badge">🎧</div>
-    <div>
-      <h1>MALVO.EU RADIO</h1>
-      <p>DJ Portal</p>
-    </div>
+
+<div id="newyear-celebration" aria-hidden="true">
+  <div class="ny-waves"></div><div class="ny-waves"></div><div class="ny-waves"></div>
+  <div class="ny-stars" id="ny-stars"></div>
+  <div class="ny-title">MALVO.EU RADIO</div>
+  <div class="ny-subtitle">FROHES NEUES JAHR 2027</div>
+  <div class="ny-wish">Musik • Gute Laune • Neues Jahr 🎆</div>
+  <div id="ny-party-effects"></div>
+</div>
+
+<div class="snow" aria-hidden="true"></div>
+<div class="wrap" id="app">
+<header><div class="logo">malvo<span>.eu</span> radio</div>
+<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a></nav></header>
+<div id="ann" role="status"></div>
+<div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
+<section class="newyear-countdown" aria-label="Countdown bis Neujahr">
+  <div id="fireworks" aria-hidden="true"></div>
+  <div class="eyebrow">MALVO.EU RADIO · SILVESTER 2026</div>
+  <h2>Der Countdown bis 2027 läuft! ✨</h2>
+  <div class="countdown-grid" id="newyear-timer" aria-live="off">
+    <div class="countdown-unit"><b id="ny-days">--</b><span>TAGE</span></div>
+    <div class="countdown-unit"><b id="ny-hours">--</b><span>STUNDEN</span></div>
+    <div class="countdown-unit"><b id="ny-minutes">--</b><span>MINUTEN</span></div>
+    <div class="countdown-unit"><b id="ny-seconds">--</b><span>SEKUNDEN</span></div>
   </div>
-  <button class="ghost" type="button" onclick="location.href='/'">Zur Radio-Seite</button>
-</header>
-
-<main>
-  <p id="notice"></p>
-
-  <section id="login">
-    <div class="card">
-      <div class="logo-row">
-        <div class="icon">🎧</div>
-        <h2>DJ-Anmeldung</h2>
-        <p>Melde dich mit deinem persönlichen DJ-Zugang an.</p>
-      </div>
-      <label for="username">Benutzername</label>
-      <input id="username" autocomplete="username" placeholder="Dein Login">
-      <label for="password">Passwort</label>
-      <input id="password" type="password" autocomplete="current-password" placeholder="••••••••••••••">
-      <button class="full" type="button" onclick="login()">Anmelden</button>
-    </div>
-  </section>
-
-  <section id="portal" class="hidden">
-    <div class="card">
-      <div class="portal-head">
-        <div>
-          <h2 id="welcome">Willkommen!</h2>
-          <p class="sub">Dein persönlicher DJ-Bereich bei MALVO.EU RADIO</p>
-        </div>
-        <button class="ghost" type="button" onclick="logout()">Abmelden</button>
-      </div>
-
-      <div class="info-grid">
-        <div class="info-item"><small>DJ-Name</small><strong id="djName">–</strong></div>
-        <div class="info-item"><small>Musikrichtung</small><strong id="style">–</strong></div>
-        <div class="info-item"><small>Sendetag</small><strong id="day">–</strong></div>
-        <div class="info-item"><small>Sendezeit</small><strong id="time">–</strong></div>
-      </div>
-      <div id="email"></div>
-    </div>
-
-    <div class="card">
-      <h3>👤 Über mich</h3>
-      <div id="djBioText" class="bio-box">Noch keine Beschreibung hinterlegt.</div>
-    </div>
-
-    <div class="card">
-      <h3>🖼️ Mein Profilbild</h3>
-      <p class="sub">Lade ein eigenes Bild hoch (PNG, JPG oder WebP, maximal 1,5 MB).</p>
-      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px">
-        <img id="djAvatarPreview" alt="Dein Profilbild" src="" style="width:104px;height:104px;object-fit:cover;border-radius:50%;border:2px solid var(--cyan);background:#0c0f1a">
-        <div style="flex:1;min-width:180px"><label for="djAvatarFile">Bild auswählen</label><input id="djAvatarFile" type="file" accept="image/png,image/jpeg,image/webp"><button type="button" onclick="uploadDJAvatar()">Profilbild speichern</button></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>✏️ Profil bearbeiten</h3>
-      <p class="sub">Kurzer Text über dich – sichtbar für das Team und optional auf der Website.</p>
-      <label for="djBioInput">Bio / Über mich</label>
-      <textarea id="djBioInput" maxlength="1500" placeholder="Schreib etwas über deinen Stil, deine Shows …"></textarea>
-      <button type="button" onclick="saveDJProfile()">Profil speichern</button>
-    </div>
-
-    <div class="card">
-      <h3>🗓️ Mein Sendeplan</h3>
-      <p class="sub">Trage deine eigenen Sendungen ein. Deine Termine erscheinen nach dem Speichern auch auf der öffentlichen Website.</p>
-      <label for="djShowTitle">Name der Sendung</label>
-      <input id="djShowTitle" maxlength="180" placeholder="z. B. MALVO Nightmix">
-      <label for="djShowStart">Beginn</label>
-      <input id="djShowStart" type="datetime-local">
-      <label for="djShowEnd">Ende</label>
-      <input id="djShowEnd" type="datetime-local">
-      <label for="djShowDescription">Beschreibung (optional)</label>
-      <textarea id="djShowDescription" maxlength="2000" placeholder="Worum geht es in deiner Sendung?"></textarea>
-      <button type="button" onclick="createDJShow()">Sendung eintragen</button>
-      <p class="sub" style="margin-top:14px">Deine kommenden Sendetermine</p>
-      <div id="djScheduleList"><div class="sched-loading"></div></div>
-    </div>
-
-    <div class="card">
-      <h3>🔐 Passwort ändern</h3>
-      <p class="sub">Mindestens 14 Zeichen. Nach dem ersten Login bitte das Startpasswort ändern.</p>
-      <label for="oldPassword">Aktuelles Passwort</label>
-      <input id="oldPassword" type="password" autocomplete="current-password">
-      <label for="newPassword">Neues Passwort</label>
-      <input id="newPassword" type="password" autocomplete="new-password">
-      <button type="button" onclick="changePassword()">Passwort ändern</button>
-    </div>
-
-    <div class="card links">
-      <h3>📻 MALVO.EU RADIO</h3>
-      <p>Website: <a href="https://malvo-eu-radio.ethiodeploy.app" target="_blank" rel="noopener">malvo-eu-radio.ethiodeploy.app</a></p>
-      <p>Stream: <span class="mono">https://stream.laut.fm/vexorahost</span></p>
-      <p class="sub" style="margin-top:12px;margin-bottom:0">Bei Fragen einfach dem Radio-Team schreiben.</p>
-    </div>
-
-    <p class="foot">MALVO.EU RADIO · Dein Sound. Dein Moment.</p>
-  </section>
-</main>
-
+  <p id="ny-message">Feier mit uns ins neue Jahr – mit deinem Sound und deinem Radio! 🎆</p>
+</section>
+<section id="live" class="hero">
+<div class="col">
+<div class="badge"><span class="dot"></span>ON AIR</div>
+<h1>Dein Sound.<br><span>Live aus dem Studio.</span></h1>
+<p class="lead">Musik, Mixsets und Wünsche aus der Community – direkt vom DJ-Pult auf malvo.eu.</p>
+<div class="player">
+<div class="prow">
+<button id="play" aria-label="Abspielen"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path id="ico" d="M8 5v14l11-7z"/></svg></button>
+<div class="meta"><small id="state">AKTUELLER TITEL</small><span id="title">Lade …</span><span id="artist">&nbsp;</span></div>
+</div>
+<div class="bar" aria-hidden="true"><i id="prog"></i></div>
+<div class="vol"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+<input id="vol" type="range" min="0" max="100" value="80" aria-label="Lautstärke"><span>Live-Stream</span></div>
+</div></div>
+<div class="art" id="art"><div class="glow"></div><div class="cover">malvo.eu<br>radio</div><div class="disc"><i><b></b></i></div></div>
+</section>
+<section id="team"><div class="sh"><h2>Unser Team</h2><span>DJs &amp; Radioleitung von MALVO.EU RADIO</span></div><div class="team-grid" id="team-list"><div class="empty">Lade unser Team …</div></div><p><a class="team-more" href="/team">Alle Teammitglieder ansehen →</a></p></section>
+<section id="titel"><div class="sh"><h2>Alle Titel</h2><span>Läuft gerade &amp; zuletzt gespielt</span></div><div class="list" id="songs"><div class="empty">Lade Titel …</div></div></section>
+<section id="plan"><div class="sh"><h2>Sendeplan</h2><span>Alle Zeiten in MEZ</span></div><div class="plan" id="sched"><div class="empty">Lade Sendeplan …</div></div></section>
+<section><form class="wish" id="wunsch" novalidate><h2 style="font-size:28px">Wunschliste</h2><p>Wünsch dir einen Song – der DJ sieht ihn live im Studio.</p>
+<label>Titel &amp; Interpret<input id="w1" type="text" maxlength="180" required autocomplete="off"></label>
+<label>Dein Name<input id="w2" type="text" maxlength="100" autocomplete="nickname"></label>
+<button type="submit" id="wbtn">Wunsch senden</button><div id="msg" role="status"></div></form></section>
+<footer class="site-footer"><span>🎄 Frohe Weihnachten · © MALVO.EU RADIO</span><div class="footer-links"><a href="/impressum">Impressum</a></div></footer>
+</div>
 <script>
-let csrf='';
-const $=id=>document.getElementById(id);
-async function token(){let r=await fetch('/api/dj/csrf');let d=await r.json();csrf=d.csrf_token}
-async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}
-function msg(t){$('notice').textContent=t||''}
-function show(d){
-  $('login').classList.add('hidden');
-  $('portal').classList.remove('hidden');
-  $('welcome').textContent='Willkommen, '+d.display_name+'!';
-  $('djName').textContent=d.display_name||'–';
-  $('style').textContent=d.music_style||'Nicht angegeben';
-  $('day').textContent=d.show_day||'Noch offen';
-  $('time').textContent=d.show_time||'Noch offen';
-  $('email').textContent=d.email||'';
-  $('djBioText').textContent=d.bio||'Noch keine Beschreibung hinterlegt.';
-  $('djBioInput').value=d.bio||'';
-  $('djAvatarPreview').src=d.avatar_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22104%22 height=%22104%22%3E%3Crect width=%22104%22 height=%22104%22 rx=%2252%22 fill=%22%231b2036%22/%3E%3Ctext x=%2252%22 y=%2263%22 text-anchor=%22middle%22 font-size=%2240%22 fill=%22%2322e3ff%22%3E'+encodeURIComponent((d.display_name||'DJ').trim().slice(0,1).toUpperCase())+'%3C/text%3E%3C/svg%3E';
-  loadDJSchedule();
-}
-async function saveDJProfile(){try{await api('/api/dj/profile',{method:'POST',body:JSON.stringify({bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';msg('Profil gespeichert.')}catch(e){msg(e.message)}}
-async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
-async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
-async function createDJShow(){try{const title=$('djShowTitle').value.trim(),starts=$('djShowStart').value,ends=$('djShowEnd').value;if(!title||!starts||!ends)throw Error('Bitte Name, Beginn und Ende ausfüllen.');await api('/api/dj/schedule',{method:'POST',body:JSON.stringify({title,starts_at:starts,ends_at:ends,description:$('djShowDescription').value})});$('djShowTitle').value='';$('djShowStart').value='';$('djShowEnd').value='';$('djShowDescription').value='';await loadDJSchedule();msg('Deine Sendung wurde in den Sendeplan eingetragen.')}catch(e){msg(e.message)}}
-async function deleteDJShow(id){if(!confirm('Diesen Sendetermin wirklich löschen?'))return;try{await api('/api/dj/schedule/'+id,{method:'DELETE'});await loadDJSchedule();msg('Sendetermin gelöscht.')}catch(e){msg(e.message)}}
-async function login(){try{await token();let d=await api('/api/dj/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});csrf=d.csrf_token;$('password').value='';show(d.dj);msg('Erfolgreich angemeldet.')}catch(e){msg(e.message)}}
-async function logout(){try{await api('/api/dj/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
-async function changePassword(){try{await api('/api/dj/password',{method:'POST',body:JSON.stringify({old_password:$('oldPassword').value,new_password:$('newPassword').value})});$('oldPassword').value='';$('newPassword').value='';msg('Passwort erfolgreich geändert.')}catch(e){msg(e.message)}}
-(async()=>{try{await token();let r=await fetch('/api/dj/me');let d=await r.json();if(d.authenticated)show(d.dj)}catch(e){msg(e.message)}})();
+(() => {
+  // Weihnachtsdesign bis 26.12.2026, 06:00 Uhr; danach Neujahrsdesign bis 01.01.2027, 06:00 Uhr.
+  const christmasDesignEnds = new Date(2026, 11, 26, 6, 0, 0).getTime();
+  const newyearDesignEnds = new Date(2027, 0, 1, 6, 0, 0).getTime();
+  function applySeasonalDesign() {
+    const now = Date.now();
+    const christmas = now < christmasDesignEnds;
+    const newyear = now >= christmasDesignEnds && now < newyearDesignEnds;
+    document.body.classList.toggle('newyear-design', newyear);
+    document.body.classList.toggle('normal-design', !christmas && !newyear);
+  }
+  applySeasonalDesign();
+  setInterval(applySeasonalDesign, 15000);
+
+
+  // Der Vollbild-Neujahrsgruß erscheint am 01.01.2027 von 00:00 bis 06:00 Uhr (lokale Browserzeit).
+  const newYearScreen = document.getElementById('newyear-celebration');
+  let newYearEffectsStarted = false;
+  function startNewYearScreenEffects() {
+    if (newYearEffectsStarted) return;
+    newYearEffectsStarted = true;
+    const stars = document.getElementById('ny-stars');
+    const effects = document.getElementById('ny-party-effects');
+    const colors = ['#c084fc','#67e8f9','#f472b6','#a78bfa','#22d3ee','#f9a8d4','#818cf8'];
+    for (let i=0;i<55;i++) {
+      const s=document.createElement('i'); s.className='ny-star';
+      s.style.left=Math.random()*100+'%'; s.style.top=Math.random()*100+'%';
+      s.style.animationDelay=Math.random()*3+'s'; s.style.animationDuration=(1.4+Math.random()*2.2)+'s'; stars.appendChild(s);
+    }
+    for (let i=0;i<80;i++) {
+      const c=document.createElement('i'); c.className='ny-confetti';
+      c.style.left=Math.random()*100+'%'; c.style.background=colors[Math.floor(Math.random()*colors.length)];
+      c.style.animationDuration=(4+Math.random()*5)+'s'; c.style.animationDelay=Math.random()*5+'s';
+      c.style.width=(6+Math.random()*6)+'px'; c.style.height=(8+Math.random()*8)+'px';
+      c.style.borderRadius=Math.random()>.5?'2px':'50%'; effects.appendChild(c);
+    }
+    for (let i=0;i<25;i++) {
+      const b=document.createElement('i'); b.className='ny-bubble';
+      const size=8+Math.random()*18; b.style.width=size+'px'; b.style.height=size+'px';
+      b.style.left=Math.random()*100+'%'; b.style.animationDuration=(6+Math.random()*8)+'s';
+      b.style.animationDelay=Math.random()*6+'s'; effects.appendChild(b);
+    }
+    function firework() {
+      if (!newYearScreen.classList.contains('active')) return;
+      const x=10+Math.random()*80, y=12+Math.random()*48;
+      const count=22+Math.floor(Math.random()*12);
+      for(let i=0;i<count;i++){
+        const p=document.createElement('i'); p.className='ny-firework';
+        p.style.left=x+'%'; p.style.top=y+'%';
+        const color=colors[Math.floor(Math.random()*colors.length)];
+        p.style.background=color; p.style.boxShadow='0 0 10px '+color+',0 0 18px '+color;
+        effects.appendChild(p);
+        const angle=(Math.PI*2*i)/count+Math.random()*.3, speed=50+Math.random()*80;
+        const vx=Math.cos(angle)*speed, vy=Math.sin(angle)*speed;
+        let px=0,py=0,opacity=1;
+        const timer=setInterval(()=>{
+          px+=vx*.016; py+=vy*.016+.55; opacity-=.015;
+          p.style.transform='translate('+px+'px,'+py+'px)'; p.style.opacity=Math.max(0,opacity);
+          if(opacity<=0){clearInterval(timer);p.remove();}
+        },16);
+      }
+    }
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      firework(); setInterval(firework,1900);
+    }
+  }
+  function updateNewYearScreen() {
+    const now=new Date();
+    const start=new Date(2027,0,1,0,0,0,0);
+    const end=new Date(2027,0,1,6,0,0,0);
+    const active=now>=start && now<end;
+    newYearScreen.classList.toggle('active',active);
+    newYearScreen.setAttribute('aria-hidden',String(!active));
+    if(active) startNewYearScreenEffects();
+  }
+  updateNewYearScreen();
+  setInterval(updateNewYearScreen,10000);
+
+  const STATION = 'vexorahost', STREAM = `https://stream.laut.fm/${STATION}`, API = `https://api.laut.fm/station/${STATION}`;
+  const $ = id => document.getElementById(id);
+  const audio = new Audio(); audio.preload = 'none';
+  let playing = false, cur = {title: '', artist: ''};
+  const ICON_PLAY = 'M8 5v14l11-7z', ICON_PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
+  function setPlaying(v) {
+    playing = v; $('ico').setAttribute('d', v ? ICON_PAUSE : ICON_PLAY);
+    $('play').setAttribute('aria-label', v ? 'Pause' : 'Abspielen');
+    $('art').classList.toggle('playing', v);
+    $('state').textContent = v ? 'JETZT IM STREAM' : 'AKTUELLER TITEL';
+    $('prog').style.width = v ? '100%' : '0';
+  }
+  function toggle() {
+    if (playing) { audio.pause(); audio.removeAttribute('src'); audio.load(); setPlaying(false); return; }
+    audio.src = `${STREAM}?t=${Date.now()}`;
+    audio.play().then(() => setPlaying(true)).catch(() => { setPlaying(false); $('state').textContent = 'STREAM NICHT ERREICHBAR'; });
+  }
+  $('play').onclick = toggle;
+  audio.addEventListener('error', () => { if (playing) { setPlaying(false); $('state').textContent = 'VERBINDUNG UNTERBROCHEN'; } });
+  audio.volume = 0.8; $('vol').oninput = e => { audio.volume = e.target.value / 100; };
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !/^(INPUT|TEXTAREA|BUTTON|A)$/.test(e.target.tagName)) { e.preventDefault(); toggle(); }
+  });
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.setActionHandler('play', () => { if (!playing) toggle(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (playing) toggle(); });
+  }
+  function el(tag, cls, txt) { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+  function row(n, t, a, right, now) {
+    const r = el('div', 'tr' + (now ? ' now' : '')); r.append(el('span', 'n', n), el('div', 'th'));
+    const tx = el('div', 'tx'); tx.append(el('b', '', t), el('span', '', a)); r.append(tx, el('time', '', right)); return r;
+  }
+  const hhmm = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}); };
+  async function loadNow() {
+    try {
+      const d = await (await fetch(`${API}/current_song`)).json();
+      const t = d.title || 'Unbekannter Titel', a = d.artist && d.artist.name ? d.artist.name : (d.artist || 'malvo.eu radio');
+      if (t !== cur.title) {
+        cur = {title: t, artist: a}; $('title').textContent = t; $('artist').textContent = a;
+        document.title = `${a} – ${t} | malvo.eu radio`;
+        if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({title: t, artist: a, album: 'malvo.eu radio'});
+        loadSongs();
+      }
+    } catch (e) { if (!cur.title) { $('title').textContent = 'malvo.eu radio'; $('artist').textContent = 'Dein Sound 24/7'; } }
+  }
+  async function loadSongs() {
+    const box = $('songs');
+    try {
+      const list = await (await fetch(`${API}/last_songs`)).json();
+      box.replaceChildren(row('LIVE', cur.title || '–', cur.artist || '', 'jetzt', true));
+      list.slice(0, 7).forEach((s, i) => {
+        const a = s.artist && s.artist.name ? s.artist.name : (s.artist || '');
+        box.append(row(String(i + 2), s.title || '–', a, hhmm(s.started_at || s.created_at), false));
+      });
+    } catch (e) { box.replaceChildren(el('div', 'empty', 'Titelliste gerade nicht verfügbar.')); }
+  }
+  async function loadTeam() {
+    const box = $('team-list');
+    try {
+      const data = await (await fetch('/api/site/djs')).json();
+      const members = data.djs || [];
+      if (!members.length) { box.replaceChildren(el('div','empty','Unser Team wird gerade aufgebaut.')); return; }
+      box.replaceChildren(...members.map(member => {
+        const card = el('article','team-card');
+        const avatar = member.avatar_url ? el('img','team-avatar') : el('div','team-avatar');
+        const name = String(member.display_name || 'MALVO DJ').trim();
+        if (member.avatar_url) { avatar.src = member.avatar_url; avatar.alt = 'Profilbild von '+name; avatar.loading = 'lazy'; }
+        else { avatar.textContent = name.split(/\s+/).slice(0,2).map(part => part.charAt(0)).join('').toUpperCase(); avatar.setAttribute('aria-hidden','true'); }
+        const info = el('div','team-info');
+        info.append(el('b','',name));
+        info.append(el('span','',member.music_style || 'MALVO.EU RADIO DJ'));
+        if (member.show_day || member.show_time) info.append(el('small','', [member.show_day,member.show_time].filter(Boolean).join(' · ')));
+        if (member.bio) info.append(el('small','',member.bio));
+        card.append(avatar,info);
+        return card;
+      }));
+    } catch (e) { box.replaceChildren(el('div','empty','Unser Team ist gerade nicht verfügbar.')); }
+  }
+  async function loadSchedule() {
+    const box = $('sched');
+    try {
+      const {items} = await (await fetch('/api/site/schedule')).json();
+      if (!items || !items.length) { box.replaceChildren(el('div', 'empty', 'Aktuell sind keine Sendungen geplant.')); return; }
+      box.replaceChildren(...items.slice(0, 10).map((s, i) => {
+        const st = new Date(s.starts_at), en = new Date(s.ends_at), c = el('div', 'day' + (i === 0 ? ' first' : ''));
+        const day = st.toLocaleDateString('de-DE', {weekday: 'long', day: '2-digit', month: '2-digit'}).toUpperCase();
+        c.append(el('small', '', day), el('b', '', s.title || 'Live-Show'), el('span', '', `${hhmm(st)}–${hhmm(en)} Uhr`));
+        if (s.dj_name) c.append(el('span', '', `mit ${s.dj_name}`)); return c;
+      }));
+    } catch (e) { box.replaceChildren(el('div', 'empty', 'Sendeplan gerade nicht verfügbar.')); }
+  }
+  async function loadAnn() {
+    try { const d = await (await fetch('/api/site/public-settings')).json(); if (d.announcement) { $('ann').textContent = d.announcement; $('ann').style.display = 'block'; } } catch (e) {}
+  }
+  $('wunsch').addEventListener('submit', async e => {
+    e.preventDefault(); const m = $('msg'), t = $('w1').value.trim();
+    if (t.length < 2) { m.className = 'err'; m.textContent = 'Bitte Titel & Interpret angeben.'; return; }
+    $('wbtn').disabled = true; m.className = ''; m.textContent = 'Sende …';
+    try {
+      const r = await fetch('/api/radio/wishes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({song_title: t, requester: $('w2').value.trim() || 'Anonym'})});
+      if (r.status === 429) throw new Error('Zu viele Wünsche – bitte später nochmal.');
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Senden fehlgeschlagen.');
+      m.className = 'ok'; m.textContent = 'Danke! Dein Wunsch ist beim DJ angekommen.'; $('w1').value = '';
+    } catch (err) { m.className = 'err'; m.textContent = err.message; }
+    $('wbtn').disabled = false;
+  });
+  function updateNewYearCountdown() {
+    const target = new Date(2027, 0, 1, 0, 0, 0).getTime();
+    const diff = target - Date.now();
+    if (diff <= 0) {
+      $('ny-days').textContent = '0'; $('ny-hours').textContent = '00';
+      $('ny-minutes').textContent = '00'; $('ny-seconds').textContent = '00';
+      $('ny-message').textContent = 'Frohes neues Jahr 2027! 🎆 Das MALVO.EU RADIO-Team wünscht dir ein glückliches neues Jahr!';
+      return;
+    }
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+    const minutes = Math.floor((diff % 3600000) / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+    $('ny-days').textContent = days;
+    $('ny-hours').textContent = String(hours).padStart(2, '0');
+    $('ny-minutes').textContent = String(minutes).padStart(2, '0');
+    $('ny-seconds').textContent = String(seconds).padStart(2, '0');
+  }
+  updateNewYearCountdown(); setInterval(updateNewYearCountdown, 1000);
+
+  // ===== Feuerwerk mit Raketen =====
+  const fwContainer = document.getElementById('fireworks');
+  const explosionColors = ['exp-gold', 'exp-pink', 'exp-cyan', 'exp-purple', 'exp-white'];
+
+  function createRocket() {
+    if (!fwContainer) return;
+
+    const rocket = document.createElement('div');
+    rocket.className = 'rocket';
+
+    const startX = 10 + Math.random() * 80;
+    rocket.style.left = startX + '%';
+    rocket.style.bottom = '8px';
+
+    const distance = -(180 + Math.random() * 160);
+    rocket.style.setProperty('--fly-distance', distance + 'px');
+
+    const flyDuration = 1.1 + Math.random() * 0.5;
+    rocket.style.animation = `rocket-fly ${flyDuration}s ease-out forwards`;
+
+    fwContainer.appendChild(rocket);
+
+    setTimeout(() => {
+      const explosion = document.createElement('div');
+      explosion.className = 'explosion ' + explosionColors[Math.floor(Math.random() * explosionColors.length)];
+
+      explosion.style.left = startX + '%';
+      explosion.style.bottom = (8 - distance) + 'px';
+
+      const explodeDuration = 1.6 + Math.random() * 0.6;
+      explosion.style.animation = `explode ${explodeDuration}s ease-out forwards`;
+
+      fwContainer.appendChild(explosion);
+
+      setTimeout(() => explosion.remove(), explodeDuration * 1000 + 100);
+      rocket.remove();
+    }, flyDuration * 1000 * 0.92);
+  }
+
+  function startFireworks() {
+    createRocket();
+    setTimeout(startFireworks, 900 + Math.random() * 1300);
+  }
+
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setTimeout(startFireworks, 600);
+  }
+
+  loadNow(); loadSongs(); loadTeam(); loadSchedule(); loadAnn();
+  setInterval(loadNow, 15000); setInterval(loadSchedule, 300000);
+})();
+</script>
+<script id="malvo-scroll-motion">
+(() => {
+  const targets = document.querySelectorAll(
+    '.wrap > header, .wrap > .holiday-banner, .wrap > .newyear-countdown, .wrap > section, .wrap > footer'
+  );
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+    targets.forEach(el => el.classList.add('is-visible'));
+    return;
+  }
+  const observer = new IntersectionObserver((entries, obs) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        obs.unobserve(entry.target);
+      }
+    });
+  }, {threshold: 0.12, rootMargin: '0px 0px -35px 0px'});
+  targets.forEach((el, index) => {
+    el.classList.add('motion-reveal');
+    el.style.transitionDelay = Math.min(index * 55, 220) + 'ms';
+    observer.observe(el);
+  });
+})();
 </script>
 </body>
-</html>"""
-
-@app.get("/dj")
-def dj_portal():
-    # Static HTML — same Jinja pitfall as /admin
-    return Response(DJ_PORTAL_HTML, mimetype="text/html; charset=utf-8")
-
-@app.get("/api/dj/csrf")
-def dj_csrf():
-    if not session.get("dj_csrf"):
-        session["dj_csrf"] = secrets.token_urlsafe(32)
-    session.permanent = True
-    return jsonify(csrf_token=session["dj_csrf"])
-
-def dj_csrf_required(fn):
-    @wraps(fn)
-    def wrapped(*args, **kwargs):
-        sent = request.headers.get("X-CSRF-Token", "")
-        expected = session.get("dj_csrf", "")
-        if not sent or not expected or not secrets.compare_digest(sent, expected):
-            return jsonify(error="Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden."), 403
-        return fn(*args, **kwargs)
-    return wrapped
-
-def dj_required(fn):
-    @wraps(fn)
-    def wrapped(*args, **kwargs):
-        if not session.get("dj_id"):
-            return jsonify(error="Bitte als DJ anmelden."), 401
-        return fn(*args, **kwargs)
-    return wrapped
-
-def dj_public_data(row):
-    return {"id": row["id"], "username": row["username"], "display_name": row["display_name"],
-            "full_name": row["full_name"], "email": row["email"], "music_style": row["music_style"],
-            "show_day": row["show_day"], "show_time": row["show_time"], "bio": row.get("bio", ""),
-            "avatar_url": f"/api/site/djs/{row['id']}/avatar" if row.get("profile_image") else ""}
-
-@app.post("/api/dj/login")
-@limiter.limit("5 per minute")
-@dj_csrf_required
-def dj_login():
-    data = json_body(); username = str(data.get("username", "")).strip()[:80]; password = data.get("password", "")
-    if not username or not isinstance(password, str) or not password or len(password) > 1024:
-        return jsonify(error="Benutzername oder Passwort falsch."), 401
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM dj_accounts WHERE username=%s AND active=1", (username,)); row = cur.fetchone()
-    if not row:
-        return jsonify(error="Benutzername oder Passwort falsch oder DJ-Zugang deaktiviert."), 401
-    try: password_hasher.verify(row["password_hash"], password)
-    except (VerifyMismatchError, VerificationError): return jsonify(error="Benutzername oder Passwort falsch."), 401
-    session.clear(); session["dj_id"] = row["id"]; session["dj_csrf"] = secrets.token_urlsafe(32); session.permanent = True
-    return jsonify(ok=True, dj=dj_public_data(row), csrf_token=session["dj_csrf"])
-
-@app.get("/api/dj/me")
-@dj_required
-def dj_me():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM dj_accounts WHERE id=%s AND active=1", (session["dj_id"],)); row = cur.fetchone()
-    if not row:
-        session.clear(); return jsonify(authenticated=False), 401
-    return jsonify(authenticated=True, dj=dj_public_data(row))
-
-@app.post("/api/dj/logout")
-@dj_required
-@dj_csrf_required
-def dj_logout():
-    session.clear(); return jsonify(ok=True)
-
-@app.post("/api/dj/password")
-@dj_required
-@dj_csrf_required
-@limiter.limit("5 per hour")
-def dj_change_password():
-    data=json_body(); old=data.get("old_password", ""); new=data.get("new_password", "")
-    if not isinstance(old,str) or not isinstance(new,str) or len(new)<14 or len(new)>1024:
-        return jsonify(error="Das neue Passwort muss mindestens 14 Zeichen haben."),400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT password_hash FROM dj_accounts WHERE id=%s AND active=1",(session["dj_id"],)); row=cur.fetchone()
-            if not row: return jsonify(error="DJ-Konto nicht gefunden."),404
-            try: password_hasher.verify(row["password_hash"],old)
-            except (VerifyMismatchError,VerificationError): return jsonify(error="Das bisherige Passwort ist falsch."),400
-            cur.execute("UPDATE dj_accounts SET password_hash=%s WHERE id=%s",(password_hasher.hash(new),session["dj_id"]))
-    return jsonify(ok=True)
-
-@app.post("/api/dj/profile")
-@dj_required
-@dj_csrf_required
-@limiter.limit("10 per hour")
-def dj_update_profile():
-    bio=str(json_body().get("bio","")).strip()[:1500]
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE dj_accounts SET bio=%s WHERE id=%s AND active=1",(bio,session["dj_id"]))
-            if not cur.rowcount:
-                cur.execute("SELECT id FROM dj_accounts WHERE id=%s AND active=1",(session["dj_id"],))
-                if not cur.fetchone():
-                    return jsonify(error="DJ-Konto nicht gefunden."),404
-    return jsonify(ok=True)
-
-
-@app.get("/api/admin/djs")
-@admin_required
-def admin_list_djs():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT id,username,display_name,full_name,email,music_style,show_day,show_time,active,created_at,
-                                   CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
-                            FROM dj_accounts ORDER BY created_at DESC""")
-            rows=cur.fetchall()
-    for row in rows: row["created_at"]=now_iso(row["created_at"])
-    return jsonify(djs=rows)
-
-@app.get("/api/site/djs/<int:dj_id>/avatar")
-def public_dj_avatar(dj_id):
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT profile_image,profile_image_mime FROM dj_accounts WHERE id=%s AND active=1", (dj_id,))
-            row=cur.fetchone()
-    if not row or not row.get("profile_image"):
-        return jsonify(error="Profilbild nicht gefunden."),404
-    return send_file(io.BytesIO(row["profile_image"]), mimetype=row["profile_image_mime"] or "image/jpeg", max_age=300)
-
-
-@app.post("/api/dj/avatar")
-@dj_required
-@dj_csrf_required
-@limiter.limit("10 per hour")
-def dj_upload_avatar():
-    uploaded=request.files.get("avatar")
-    if not uploaded or not uploaded.filename:
-        return jsonify(error="Bitte ein Bild auswählen."),400
-    raw=uploaded.read(1572865)
-    if not raw or len(raw)>1572864:
-        return jsonify(error="Das Bild darf maximal 1,5 MB groß sein."),400
-    signatures=((b"\x89PNG\r\n\x1a\n","image/png"),(b"\xff\xd8\xff","image/jpeg"),(b"RIFF","image/webp"))
-    mime=next((m for sig,m in signatures if raw.startswith(sig)),None)
-    if mime=="image/webp" and (len(raw)<12 or raw[8:12]!=b"WEBP"):
-        mime=None
-    if not mime:
-        return jsonify(error="Erlaubt sind nur echte PNG-, JPG- oder WebP-Bilder."),400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE dj_accounts SET profile_image=%s,profile_image_mime=%s WHERE id=%s AND active=1", (raw,mime,session["dj_id"]))
-            if not cur.rowcount:
-                return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
-    return jsonify(ok=True,avatar_url=f"/api/site/djs/{session['dj_id']}/avatar")
-
-
-@app.post("/api/admin/djs")
-@admin_required
-@csrf_required
-@limiter.limit("20 per hour")
-def admin_create_dj():
-    data=json_body(); username=str(data.get("username", "")).strip(); password=data.get("password", "")
-    display=str(data.get("display_name", "")).strip(); full=str(data.get("full_name", "")).strip()
-    email=str(data.get("email", "")).strip(); style=str(data.get("music_style", "")).strip()
-    day=str(data.get("show_day", "")).strip(); show_time=str(data.get("show_time", "")).strip()
-    if len(username)<3 or len(username)>80 or len(display)<2 or len(display)>120:
-        return jsonify(error="Login muss 3–80 Zeichen und DJ-Name mindestens 2 Zeichen haben."),400
-    if not isinstance(password,str) or len(password)<14 or len(password)>1024:
-        return jsonify(error="Das Startpasswort muss mindestens 14 Zeichen haben."),400
-    if email and (len(email)>190 or "@" not in email): return jsonify(error="Bitte eine gültige E-Mail-Adresse eintragen."),400
-    try:
-        with db() as conn:
-            with conn.cursor() as cur:
-                cur.execute("INSERT INTO dj_accounts (username,display_name,full_name,email,music_style,show_day,show_time,password_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (username,display,full,email,style,day,show_time,password_hasher.hash(password)))
-                dj_id=cur.lastrowid
-    except pymysql.err.IntegrityError: return jsonify(error="Dieser DJ-Login existiert bereits."),409
-    audit(current_user(),"dj_created",f"DJ {display} (ID {dj_id})")
-    return jsonify(ok=True,id=dj_id),201
-
-@app.patch("/api/admin/djs/<int:dj_id>")
-@admin_required
-@csrf_required
-def admin_update_dj(dj_id):
-    active=1 if json_body().get("active") else 0
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE dj_accounts SET active=%s WHERE id=%s",(active,dj_id)); changed=cur.rowcount
-    if not changed: return jsonify(error="DJ nicht gefunden oder unverändert."),404
-    audit(current_user(),"dj_status_changed",f"DJ {dj_id}: active={active}")
-    return jsonify(ok=True)
-
-@app.delete("/api/admin/djs/<int:dj_id>")
-@admin_required
-@csrf_required
-def admin_delete_dj(dj_id):
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM dj_accounts WHERE id=%s",(dj_id,)); changed=cur.rowcount
-    if not changed: return jsonify(error="DJ nicht gefunden."),404
-    audit(current_user(),"dj_deleted",f"DJ {dj_id}")
-    return jsonify(ok=True)
-
-
-# =========================================================
-# HÖRERWÜNSCHE
-# =========================================================
-
-@app.get("/api/admin/schedule")
-@admin_required
-def admin_list_schedule():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT s.id,s.dj_id,s.title,s.description,s.starts_at,s.ends_at,d.display_name AS dj_name
-                           FROM dj_schedule s JOIN dj_accounts d ON d.id=s.dj_id
-                           ORDER BY s.starts_at ASC LIMIT 500""")
-            rows=cur.fetchall()
-    for row in rows:
-        row["starts_at"]=row["starts_at"].strftime("%d.%m.%Y %H:%M")
-        row["ends_at"]=row["ends_at"].strftime("%d.%m.%Y %H:%M")
-    return jsonify(items=rows)
-
-
-@app.post("/api/admin/schedule")
-@admin_required
-@csrf_required
-@limiter.limit("30 per hour")
-def admin_create_schedule():
-    data=json_body()
-    try:
-        dj_id=int(data.get("dj_id"))
-        title=str(data.get("title","")).strip()[:180]
-        description=str(data.get("description","")).strip()[:2000]
-        starts=datetime.fromisoformat(str(data.get("starts_at","")).replace("Z","+00:00")).replace(tzinfo=None)
-        ends=datetime.fromisoformat(str(data.get("ends_at","")).replace("Z","+00:00")).replace(tzinfo=None)
-    except (TypeError,ValueError):
-        return jsonify(error="Bitte DJ sowie gültige Start- und Endzeiten angeben."),400
-    if len(title)<2 or ends<=starts:
-        return jsonify(error="Titel ist zu kurz oder das Ende liegt nicht nach dem Beginn."),400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM dj_accounts WHERE id=%s AND active=1",(dj_id,))
-            if not cur.fetchone():
-                return jsonify(error="Aktiver DJ wurde nicht gefunden."),404
-            cur.execute("INSERT INTO dj_schedule (dj_id,title,description,starts_at,ends_at,created_by) VALUES (%s,%s,%s,%s,%s,%s)",
-                        (dj_id,title,description,starts,ends,current_user()))
-            item_id=cur.lastrowid
-    audit(current_user(),"schedule_created",f"Sendung {title} (ID {item_id})")
-    return jsonify(ok=True,id=item_id),201
-
-
-@app.delete("/api/admin/schedule/<int:item_id>")
-@admin_required
-@csrf_required
-def admin_delete_schedule(item_id):
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM dj_schedule WHERE id=%s",(item_id,))
-            changed=cur.rowcount
-    if not changed:
-        return jsonify(error="Sendetermin nicht gefunden."),404
-    audit(current_user(),"schedule_deleted",f"Sendetermin {item_id}")
-    return jsonify(ok=True)
-
-
-@app.post("/api/dj/schedule")
-@dj_required
-@dj_csrf_required
-@limiter.limit("20 per hour")
-def dj_create_schedule():
-    data=json_body()
-    try:
-        title=str(data.get("title","")).strip()[:180]
-        description=str(data.get("description","")).strip()[:2000]
-        starts=datetime.fromisoformat(str(data.get("starts_at","")).replace("Z","+00:00")).replace(tzinfo=None)
-        ends=datetime.fromisoformat(str(data.get("ends_at","")).replace("Z","+00:00")).replace(tzinfo=None)
-    except (TypeError,ValueError):
-        return jsonify(error="Bitte gültigen Namen sowie Beginn und Ende angeben."),400
-    if len(title)<2 or ends<=starts:
-        return jsonify(error="Der Sendungstitel ist zu kurz oder das Ende liegt nicht nach dem Beginn."),400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM dj_accounts WHERE id=%s AND active=1",(session["dj_id"],))
-            if not cur.fetchone():
-                return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
-            cur.execute("INSERT INTO dj_schedule (dj_id,title,description,starts_at,ends_at,created_by) VALUES (%s,%s,%s,%s,%s,%s)",
-                        (session["dj_id"],title,description,starts,ends,f"DJ:{session['dj_id']}"))
-            item_id=cur.lastrowid
-    return jsonify(ok=True,id=item_id),201
-
-
-@app.delete("/api/dj/schedule/<int:item_id>")
-@dj_required
-@dj_csrf_required
-def dj_delete_schedule(item_id):
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM dj_schedule WHERE id=%s AND dj_id=%s",(item_id,session["dj_id"]))
-            changed=cur.rowcount
-    if not changed:
-        return jsonify(error="Sendetermin nicht gefunden oder gehört nicht zu deinem Konto."),404
-    return jsonify(ok=True)
-
-
-@app.get("/api/dj/schedule")
-@dj_required
-def dj_own_schedule():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT id,title,description,starts_at,ends_at FROM dj_schedule
-                           WHERE dj_id=%s AND ends_at>=NOW() ORDER BY starts_at ASC LIMIT 100""",
-                        (session["dj_id"],))
-            rows=cur.fetchall()
-    for row in rows:
-        row["starts_at"]=now_iso(row["starts_at"])
-        row["ends_at"]=now_iso(row["ends_at"])
-    return jsonify(items=rows)
-
-
-@app.post("/api/radio/wishes")
-@limiter.limit("5 per hour")
-def submit_radio_wish():
-    data = json_body()
-    title = str(data.get("song_title", data.get("title", ""))).strip()[:180]
-    artist = str(data.get("artist", "")).strip()[:180]
-    requester = str(data.get("requester", data.get("name", "Anonym"))).strip()[:100] or "Anonym"
-    message = str(data.get("message", "")).strip()[:500]
-    if len(title) < 2:
-        return jsonify(error="Bitte einen Songtitel angeben."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("INSERT INTO radio_wishes (song_title,artist,requester,message) VALUES (%s,%s,%s,%s)",
-                        (title, artist, requester, message))
-            wish_id = cur.lastrowid
-    return jsonify(ok=True, wish_id=wish_id), 201
-
-
-@app.get("/api/admin/wishes")
-@admin_required
-def admin_list_wishes():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id,song_title,artist,requester,message,status,created_at FROM radio_wishes ORDER BY created_at DESC LIMIT 500")
-            rows = cur.fetchall()
-    for row in rows:
-        row["created_at"] = now_iso(row["created_at"])
-    return jsonify(wishes=rows)
-
-
-@app.patch("/api/admin/wishes/<int:wish_id>")
-@admin_required
-@csrf_required
-def admin_update_wish(wish_id):
-    status = str(json_body().get("status", "new"))
-    if status not in ("new", "done"):
-        return jsonify(error="Ungültiger Wunschstatus."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE radio_wishes SET status=%s WHERE id=%s", (status, wish_id))
-            changed = cur.rowcount
-    if not changed:
-        return jsonify(error="Wunsch nicht gefunden."), 404
-    audit(current_user(), "radio_wish_updated", f"Wunsch #{wish_id}: {status}")
-    return jsonify(ok=True)
-
-
-@app.delete("/api/admin/wishes/<int:wish_id>")
-@admin_required
-@csrf_required
-def admin_delete_wish(wish_id):
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM radio_wishes WHERE id=%s", (wish_id,))
-            changed = cur.rowcount
-    if not changed:
-        return jsonify(error="Wunsch nicht gefunden."), 404
-    audit(current_user(), "radio_wish_deleted", f"Wunsch #{wish_id}")
-    return jsonify(ok=True)
-
-
-# =========================================================
-# SUPPORT
-# =========================================================
-
-@app.post("/api/support/tickets")
-@moderator_required
-@csrf_required
-@limiter.limit("10 per hour")
-def create_ticket():
-    data = json_body()
-    subject = str(data.get("subject", "")).strip()[:180]
-    message = str(data.get("message", "")).strip()
-    if len(subject) < 3 or len(message) < 5 or len(message) > 10000:
-        return jsonify(error="Betreff oder Nachricht ist ungültig."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("INSERT INTO support_tickets (subject,message,created_by) VALUES (%s,%s,%s)",
-                        (subject, message, current_user()))
-            ticket_id = cur.lastrowid
-    audit(current_user(), "support_ticket_created", f"Ticket #{ticket_id}")
-    return jsonify(ok=True, ticket_id=ticket_id), 201
-
-
-@app.get("/api/support/tickets")
-@moderator_required
-def own_tickets():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT id,subject,message,status,staff_reply,created_at,updated_at
-                           FROM support_tickets WHERE created_by=%s ORDER BY created_at DESC""",
-                        (current_user(),))
-            rows = cur.fetchall()
-    for row in rows:
-        row["created_at"] = now_iso(row["created_at"])
-        row["updated_at"] = now_iso(row["updated_at"])
-    return jsonify(tickets=rows)
-
-
-@app.get("/api/admin/tickets")
-@admin_required
-def admin_tickets():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 300")
-            rows = cur.fetchall()
-    for row in rows:
-        row["created_at"] = now_iso(row["created_at"])
-        row["updated_at"] = now_iso(row["updated_at"])
-    return jsonify(tickets=rows)
-
-
-@app.patch("/api/admin/tickets/<int:ticket_id>")
-@admin_required
-@csrf_required
-def admin_update_ticket(ticket_id):
-    data = json_body()
-    status = str(data.get("status", "open"))
-    reply = str(data.get("staff_reply", ""))[:10000]
-    if status not in ("open", "in_progress", "closed"):
-        return jsonify(error="Ungültiger Ticket-Status."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE support_tickets SET status=%s,staff_reply=%s WHERE id=%s",
-                        (status, reply, ticket_id))
-            changed = cur.rowcount
-    if not changed:
-        return jsonify(error="Ticket nicht gefunden."), 404
-    audit(current_user(), "support_ticket_updated", f"Ticket #{ticket_id}: {status}")
-    return jsonify(ok=True)
-
-
-# =========================================================
-# WEBSITE SETTINGS / MAINTENANCE
-# =========================================================
-
-@app.get("/api/admin/website")
-@admin_required
-def admin_get_website():
-    keys = ("maintenance_mode", "maintenance_message", "announcement", "wishlist_private")
-    return jsonify({key: setting_get("site_settings", key, "") for key in keys})
-
-
-@app.post("/api/admin/website")
-@admin_required
-@csrf_required
-def admin_save_website():
-    data = json_body()
-    maintenance = "true" if str(data.get("maintenance_mode", "false")).lower() in ("true", "1", "yes") else "false"
-    message = str(data.get("maintenance_message", ""))[:500]
-    announcement = str(data.get("announcement", ""))[:2000]
-    setting_set("site_settings", "maintenance_mode", maintenance)
-    setting_set("site_settings", "maintenance_message", message)
-    setting_set("site_settings", "announcement", announcement)
-    audit(current_user(), "website_settings_updated", f"maintenance={maintenance}")
-    return jsonify(ok=True)
-
-
-@app.get("/api/site/public-settings")
-def public_site_settings():
-    return jsonify(maintenance_mode=setting_get("site_settings", "maintenance_mode", "false") == "true",
-                   announcement=setting_get("site_settings", "announcement", ""))
-
-
-# =========================================================
-# API KEY MANAGEMENT
-# =========================================================
-
-@app.get("/api/site/djs")
-def public_dj_profiles():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT id,display_name,music_style,show_day,show_time,bio,
-                                   CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
-                           FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
-            rows = cur.fetchall()
-    return jsonify(djs=rows)
-
-
-@app.get("/api/site/schedule")
-def public_radio_schedule():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT s.id,s.title,s.description,s.starts_at,s.ends_at,
-                                  d.display_name AS dj_name
-                           FROM dj_schedule s
-                           JOIN dj_accounts d ON d.id=s.dj_id
-                           WHERE d.active=1 AND s.ends_at>=NOW()
-                           ORDER BY s.starts_at ASC LIMIT 100""")
-            rows = cur.fetchall()
-    for row in rows:
-        row["starts_at"] = now_iso(row["starts_at"])
-        row["ends_at"] = now_iso(row["ends_at"])
-    return jsonify(items=rows)
-
-
-@app.post("/api/site/dj-application")
-@limiter.limit("3 per hour")
-def public_dj_application():
-    data = json_body()
-    name = str(data.get("name", "")).strip()[:120]
-    email = str(data.get("email", "")).strip()[:190]
-    style = str(data.get("music_style", "")).strip()[:160]
-    experience = str(data.get("experience", "")).strip()[:1000]
-    availability = str(data.get("availability", "")).strip()[:500]
-    message = str(data.get("message", "")).strip()[:3000]
-    if len(name) < 2 or "@" not in email or len(email) > 190 or len(style) < 2:
-        return jsonify(error="Bitte Name, gültige E-Mail-Adresse und Musikrichtung angeben."), 400
-    details = (
-        f"Name: {name}\nE-Mail: {email}\nMusikrichtung: {style}\n"
-        f"Erfahrung: {experience or 'Keine Angabe'}\nVerfügbarkeit: {availability or 'Keine Angabe'}\n"
-        f"Nachricht: {message or 'Keine weitere Nachricht'}"
-    )
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""INSERT INTO support_tickets
-                           (subject,message,created_by,priority)
-                           VALUES (%s,%s,%s,'normal')""",
-                        (f"DJ-Bewerbung: {name}", details, f"Website: {name}"))
-            application_id = cur.lastrowid
-    return jsonify(ok=True, application_id=application_id), 201
-
-
-@app.get("/api/admin/api-keys")
-@admin_required
-def list_api_keys():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""SELECT id,label,token_prefix,created_by,created_at,revoked_at
-                           FROM api_keys ORDER BY created_at DESC""")
-            rows = cur.fetchall()
-    for row in rows:
-        row["created_at"] = now_iso(row["created_at"])
-        row["revoked_at"] = now_iso(row["revoked_at"]) if row["revoked_at"] else None
-    return jsonify(keys=rows)
-
-
-@app.post("/api/admin/api-keys")
-@admin_required
-@csrf_required
-@limiter.limit("10 per hour")
-def create_api_key():
-    label = str(json_body().get("label", "")).strip()[:100]
-    if len(label) < 2:
-        return jsonify(error="Bitte einen Namen mit mindestens 2 Zeichen eingeben."), 400
-    token = "malvo_" + secrets.token_urlsafe(36)
-    token_hash = hashlib.sha256(token.encode()).hexdigest()
-    prefix = token[:16]
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("INSERT INTO api_keys (label,token_hash,token_prefix,created_by) VALUES (%s,%s,%s,%s)",
-                        (label, token_hash, prefix, current_user()))
-            key_id = cur.lastrowid
-    audit(current_user(), "api_key_created", f"{label} (ID {key_id})")
-    return jsonify(ok=True, id=key_id, token=token), 201
-
-
-@app.delete("/api/admin/api-keys/<int:key_id>")
-@admin_required
-@csrf_required
-def revoke_api_key(key_id):
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE api_keys SET revoked_at=NOW() WHERE id=%s AND revoked_at IS NULL", (key_id,))
-            changed = cur.rowcount
-    if not changed:
-        return jsonify(error="Aktiver API-Schlüssel nicht gefunden."), 404
-    audit(current_user(), "api_key_revoked", f"ID {key_id}")
-    return jsonify(ok=True)
-
-
-# =========================================================
-# STATS / AUDIT / BACKUP
-# =========================================================
-
-@app.get("/api/admin/stats")
-@admin_required
-def admin_stats():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) AS n FROM moderators")
-            users = cur.fetchone()["n"]
-            cur.execute("SELECT COUNT(*) AS n FROM dj_accounts WHERE active=1")
-            active_djs = cur.fetchone()["n"]
-            cur.execute("SELECT COUNT(*) AS n FROM radio_wishes WHERE status='new'")
-            new_wishes = cur.fetchone()["n"]
-            cur.execute("SELECT COUNT(*) AS n FROM support_tickets WHERE status!='closed'")
-            tickets = cur.fetchone()["n"]
-            cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 8")
-            recent = cur.fetchall()
-    for row in recent:
-        row["created_at"] = now_iso(row["created_at"])
-    return jsonify(users=users, active_djs=active_djs, new_wishes=new_wishes,
-                   open_tickets=tickets, recent=recent)
-
-
-@app.get("/api/admin/audit")
-@admin_required
-def admin_audit():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT actor,action,details,ip_address,created_at FROM audit_logs ORDER BY id DESC LIMIT 100")
-            rows = cur.fetchall()
-    for row in rows:
-        row["created_at"] = now_iso(row["created_at"])
-    return jsonify(logs=rows)
-
-
-@app.get("/api/admin/backup")
-@admin_required
-def admin_backup():
-    tables = ["moderators", "dj_accounts", "radio_settings", "site_settings", "support_tickets",
-              "radio_wishes", "api_keys", "dj_schedule", "audit_logs"]
-    export = {"created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
-    with db() as conn:
-        with conn.cursor() as cur:
-            for table in tables:
-                cur.execute(f"SELECT * FROM `{table}`")
-                rows = cur.fetchall()
-                export["tables"][table] = [
-                    {k: (v.isoformat() if isinstance(v, (datetime,)) else v) for k, v in row.items()}
-                    for row in rows
-                ]
-    payload = json.dumps(export, ensure_ascii=False, indent=2, default=str).encode("utf-8")
-    memory_file = io.BytesIO(payload)
-    memory_file.seek(0)
-    audit(current_user(), "backup_created", "JSON-Datenbankexport")
-    return send_file(memory_file, mimetype="application/json", as_attachment=True,
-                     download_name=f"malvo-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json")
-
-
-# =========================================================
-# SECURITY HEADERS / ERRORS
-# =========================================================
-
-@app.after_request
-def security_headers(response):
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") or request.path == "/admin" else "public, max-age=300"
-    if APP_ENV == "production":
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    return response
-
-
-@app.errorhandler(413)
-def too_large(_error):
-    return jsonify(error="Die Anfrage ist zu groß."), 413
-
-
-@app.errorhandler(500)
-def server_error(_error):
-    app.logger.exception("Interner Serverfehler")
-    return jsonify(error="Interner Serverfehler."), 500
-
-
-# =========================================================
-# START
-# =========================================================
-
-# =========================================================
-# MALVO TEAM BOT API / GATEWAY
-# =========================================================
-# The optional team_bot.py module is not present in every deployment.
-# Keep the radio website and admin backend bootable if it is unavailable.
-try:
-    from team_bot import register_team_bot
-    register_team_bot(app, db, admin_required, csrf_required, json_body, audit, current_user)
-except ModuleNotFoundError as exc:
-    if exc.name != "team_bot":
-        raise
-    app.logger.warning("Team-Bot deaktiviert: team_bot.py wurde nicht gefunden.")
-
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
+</html>
