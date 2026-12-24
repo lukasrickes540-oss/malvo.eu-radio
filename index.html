@@ -70,7 +70,7 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 .team-info span{font-size:14px;color:var(--soft)}
 .team-info small{font-size:12px;color:var(--mute)}
 
-/* MALVO Team: sanfte Neon-Eingangsanimation */
+ .team-more{display:inline-flex;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;color:var(--cyan);font-weight:700;transition:transform .2s,box-shadow .2s}.team-more:hover{transform:translateY(-3px);box-shadow:0 0 22px #35d8ff33}\n/* MALVO Team: sanfte Neon-Eingangsanimation */
 @keyframes teamCardEnter{
   from{opacity:0;transform:translateY(24px) scale(.97);filter:blur(5px)}
   to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
@@ -231,7 +231,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
 <div class="snow" aria-hidden="true"></div>
 <div class="wrap" id="app">
 <header><div class="logo">malvo<span>.eu</span> radio</div>
-<nav><a href="#live">Live</a><a href="#team">Team</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a></nav></header>
+<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a></nav></header>
 <div id="ann" role="status"></div>
 <div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
 <section class="newyear-countdown" aria-label="Countdown bis Neujahr">
@@ -262,7 +262,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
 </div></div>
 <div class="art" id="art"><div class="glow"></div><div class="cover">malvo.eu<br>radio</div><div class="disc"><i><b></b></i></div></div>
 </section>
-<section id="team"><div class="sh"><h2>Unser Team</h2><span>DJs &amp; Radioleitung von MALVO.EU RADIO</span></div><div class="team-grid" id="team-list"><div class="empty">Lade unser Team …</div></div></section>
+<section id="team"><div class="sh"><h2>Unser Team</h2><span>DJs &amp; Radioleitung von MALVO.EU RADIO</span></div><div class="team-grid" id="team-list"><div class="empty">Lade unser Team …</div></div><p><a class="team-more" href="/team">Alle Teammitglieder ansehen →</a></p></section>
 <section id="titel"><div class="sh"><h2>Alle Titel</h2><span>Läuft gerade &amp; zuletzt gespielt</span></div><div class="list" id="songs"><div class="empty">Lade Titel …</div></div></section>
 <section id="plan"><div class="sh"><h2>Sendeplan</h2><span>Alle Zeiten in MEZ</span></div><div class="plan" id="sched"><div class="empty">Lade Sendeplan …</div></div></section>
 <section><form class="wish" id="wunsch" novalidate><h2 style="font-size:28px">Wunschliste</h2><p>Wünsch dir einen Song – der DJ sieht ihn live im Studio.</p>
