@@ -1132,11 +1132,19 @@ input:focus, textarea:focus {
     </div>
 
     <div class="card">
-      <h3>🗓️ Meine Sendetermine</h3>
-      <p class="sub">Kommende Shows, die das Team für dich eingetragen hat.</p>
-      <div id="djScheduleList">
-        <div class="sched-loading"></div>
-      </div>
+      <h3>🗓️ Mein Sendeplan</h3>
+      <p class="sub">Trage deine eigenen Sendungen ein. Deine Termine erscheinen nach dem Speichern auch auf der öffentlichen Website.</p>
+      <label for="djShowTitle">Name der Sendung</label>
+      <input id="djShowTitle" maxlength="180" placeholder="z. B. MALVO Nightmix">
+      <label for="djShowStart">Beginn</label>
+      <input id="djShowStart" type="datetime-local">
+      <label for="djShowEnd">Ende</label>
+      <input id="djShowEnd" type="datetime-local">
+      <label for="djShowDescription">Beschreibung (optional)</label>
+      <textarea id="djShowDescription" maxlength="2000" placeholder="Worum geht es in deiner Sendung?"></textarea>
+      <button type="button" onclick="createDJShow()">Sendung eintragen</button>
+      <p class="sub" style="margin-top:14px">Deine kommenden Sendetermine</p>
+      <div id="djScheduleList"><div class="sched-loading"></div></div>
     </div>
 
     <div class="card">
@@ -1180,7 +1188,9 @@ function show(d){
   loadDJSchedule();
 }
 async function saveDJProfile(){try{await api('/api/dj/profile',{method:'POST',body:JSON.stringify({bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';msg('Profil gespeichert.')}catch(e){msg(e.message)}}
-async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+String(x.title).replace(/[&<>]/g,'')+'</b><div class="when">'+String(x.starts_at)+' – '+String(x.ends_at)+'</div><p class="desc">'+String(x.description||'').replace(/[&<>]/g,'')+'</p></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
+async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
+async function createDJShow(){try{const title=$('djShowTitle').value.trim(),starts=$('djShowStart').value,ends=$('djShowEnd').value;if(!title||!starts||!ends)throw Error('Bitte Name, Beginn und Ende ausfüllen.');await api('/api/dj/schedule',{method:'POST',body:JSON.stringify({title,starts_at:starts,ends_at:ends,description:$('djShowDescription').value})});$('djShowTitle').value='';$('djShowStart').value='';$('djShowEnd').value='';$('djShowDescription').value='';await loadDJSchedule();msg('Deine Sendung wurde in den Sendeplan eingetragen.')}catch(e){msg(e.message)}}
+async function deleteDJShow(id){if(!confirm('Diesen Sendetermin wirklich löschen?'))return;try{await api('/api/dj/schedule/'+id,{method:'DELETE'});await loadDJSchedule();msg('Sendetermin gelöscht.')}catch(e){msg(e.message)}}
 async function login(){try{await token();let d=await api('/api/dj/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});csrf=d.csrf_token;$('password').value='';show(d.dj);msg('Erfolgreich angemeldet.')}catch(e){msg(e.message)}}
 async function logout(){try{await api('/api/dj/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
 async function changePassword(){try{await api('/api/dj/password',{method:'POST',body:JSON.stringify({old_password:$('oldPassword').value,new_password:$('newPassword').value})});$('oldPassword').value='';$('newPassword').value='';msg('Passwort erfolgreich geändert.')}catch(e){msg(e.message)}}
@@ -1405,6 +1415,45 @@ def admin_delete_schedule(item_id):
     if not changed:
         return jsonify(error="Sendetermin nicht gefunden."),404
     audit(current_user(),"schedule_deleted",f"Sendetermin {item_id}")
+    return jsonify(ok=True)
+
+
+@app.post("/api/dj/schedule")
+@dj_required
+@dj_csrf_required
+@limiter.limit("20 per hour")
+def dj_create_schedule():
+    data=json_body()
+    try:
+        title=str(data.get("title","")).strip()[:180]
+        description=str(data.get("description","")).strip()[:2000]
+        starts=datetime.fromisoformat(str(data.get("starts_at","")).replace("Z","+00:00")).replace(tzinfo=None)
+        ends=datetime.fromisoformat(str(data.get("ends_at","")).replace("Z","+00:00")).replace(tzinfo=None)
+    except (TypeError,ValueError):
+        return jsonify(error="Bitte gültigen Namen sowie Beginn und Ende angeben."),400
+    if len(title)<2 or ends<=starts:
+        return jsonify(error="Der Sendungstitel ist zu kurz oder das Ende liegt nicht nach dem Beginn."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM dj_accounts WHERE id=%s AND active=1",(session["dj_id"],))
+            if not cur.fetchone():
+                return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
+            cur.execute("INSERT INTO dj_schedule (dj_id,title,description,starts_at,ends_at,created_by) VALUES (%s,%s,%s,%s,%s,%s)",
+                        (session["dj_id"],title,description,starts,ends,f"DJ:{session['dj_id']}"))
+            item_id=cur.lastrowid
+    return jsonify(ok=True,id=item_id),201
+
+
+@app.delete("/api/dj/schedule/<int:item_id>")
+@dj_required
+@dj_csrf_required
+def dj_delete_schedule(item_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM dj_schedule WHERE id=%s AND dj_id=%s",(item_id,session["dj_id"]))
+            changed=cur.rowcount
+    if not changed:
+        return jsonify(error="Sendetermin nicht gefunden oder gehört nicht zu deinem Konto."),404
     return jsonify(ok=True)
 
 
