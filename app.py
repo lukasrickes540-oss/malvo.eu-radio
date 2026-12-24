@@ -1721,7 +1721,20 @@ def public_dj_profiles():
                                    CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
                            FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
             rows = cur.fetchall()
-    return jsonify(djs=rows)
+
+    # Die Radioleitung wird ebenfalls im öffentlichen Team angezeigt.
+    # Das Admin-Login selbst wird aus Sicherheitsgründen nicht veröffentlicht.
+    admin_profile = {
+        "id": "radioleitung",
+        "display_name": "Lukas Rickes",
+        "music_style": "Administrator & Radioleitung",
+        "show_day": "",
+        "show_time": "",
+        "bio": "Leitung von MALVO.EU RADIO",
+        "avatar_url": "",
+        "is_admin": True,
+    }
+    return jsonify(djs=[admin_profile] + rows)
 
 
 @app.get("/api/site/schedule")
