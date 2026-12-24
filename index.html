@@ -103,9 +103,42 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{from{opacity:1}to{opacity:.45}}
 @media(max-width:900px){.hero{grid-template-columns:1fr}.art{height:340px;order:-1}.cover{margin-right:-50px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+
+/* Vollbild-Neujahrsgruß: 01.01.2027, 00:00–06:00 Uhr */
+#newyear-celebration{display:none;position:fixed;inset:0;z-index:99999;min-height:100vh;min-height:100dvh;overflow:hidden;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:radial-gradient(ellipse at center,#281044 0%,#10091c 62%,#07070f 100%);color:#fff}
+#newyear-celebration.active{display:flex}
+#newyear-celebration .ny-title{font-size:clamp(2rem,7vw,5rem);font-weight:800;letter-spacing:.08em;background:linear-gradient(90deg,#c084fc,#67e8f9,#f472b6,#c084fc);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ny-neon 5s ease infinite,ny-pulse 2.8s ease-in-out infinite;z-index:2}
+#newyear-celebration .ny-subtitle{margin-top:14px;font-size:clamp(1.35rem,4.5vw,3rem);font-weight:800;letter-spacing:.08em;color:#e0e7ff;text-shadow:0 0 16px #67e8f9,0 0 36px #f472b6;z-index:2}
+#newyear-celebration .ny-wish{margin-top:20px;color:#c4b5fd;font-size:clamp(1rem,2.8vw,1.5rem);letter-spacing:.06em;z-index:2}
+#newyear-celebration .ny-stars{position:absolute;inset:0;pointer-events:none}
+#newyear-celebration .ny-star{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff,0 0 14px #c084fc;animation:ny-twinkle 2s ease-in-out infinite}
+#newyear-celebration .ny-confetti{position:absolute;top:-20px;width:8px;height:12px;opacity:.85;animation:ny-fall linear infinite}
+#newyear-celebration .ny-bubble{position:absolute;bottom:-30px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#ffffff99,#67e8f926);border:1px solid #ffffff44;animation:ny-rise linear infinite}
+#newyear-celebration .ny-waves{position:absolute;left:50%;top:50%;width:80px;height:80px;border:2px solid #67e8f944;border-radius:50%;transform:translate(-50%,-50%);animation:ny-wave 4.5s ease-out infinite;pointer-events:none}
+#newyear-celebration .ny-waves:nth-of-type(2){animation-delay:1.5s}
+#newyear-celebration .ny-waves:nth-of-type(3){animation-delay:3s}
+#newyear-celebration .ny-firework{position:absolute;width:5px;height:5px;border-radius:50%;pointer-events:none}
+@keyframes ny-neon{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
+@keyframes ny-pulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.035);filter:brightness(1.2)}}
+@keyframes ny-twinkle{0%,100%{opacity:.15;transform:scale(.5)}50%{opacity:1;transform:scale(1.6)}}
+@keyframes ny-fall{to{transform:translateY(110vh) rotate(720deg)}}
+@keyframes ny-rise{to{transform:translateY(-110vh);opacity:0}}
+@keyframes ny-wave{0%{width:80px;height:80px;opacity:.7}100%{width:min(900px,120vw);height:min(900px,120vw);opacity:0}}
+@media(prefers-reduced-motion:reduce){#newyear-celebration *{animation:none!important}}
+
 </style>
 </head>
 <body>
+
+<div id="newyear-celebration" aria-hidden="true">
+  <div class="ny-waves"></div><div class="ny-waves"></div><div class="ny-waves"></div>
+  <div class="ny-stars" id="ny-stars"></div>
+  <div class="ny-title">MALVO.EU RADIO</div>
+  <div class="ny-subtitle">FROHES NEUES JAHR 2027</div>
+  <div class="ny-wish">Musik • Gute Laune • Neues Jahr 🎆</div>
+  <div id="ny-party-effects"></div>
+</div>
+
 <div class="snow" aria-hidden="true"></div>
 <div class="wrap" id="app">
 <header><div class="logo">malvo<span>.eu</span> radio</div>
@@ -162,6 +195,70 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
   }
   applySeasonalDesign();
   setInterval(applySeasonalDesign, 15000);
+
+
+  // Der Vollbild-Neujahrsgruß erscheint am 01.01.2027 von 00:00 bis 06:00 Uhr (lokale Browserzeit).
+  const newYearScreen = document.getElementById('newyear-celebration');
+  let newYearEffectsStarted = false;
+  function startNewYearScreenEffects() {
+    if (newYearEffectsStarted) return;
+    newYearEffectsStarted = true;
+    const stars = document.getElementById('ny-stars');
+    const effects = document.getElementById('ny-party-effects');
+    const colors = ['#c084fc','#67e8f9','#f472b6','#a78bfa','#22d3ee','#f9a8d4','#818cf8'];
+    for (let i=0;i<55;i++) {
+      const s=document.createElement('i'); s.className='ny-star';
+      s.style.left=Math.random()*100+'%'; s.style.top=Math.random()*100+'%';
+      s.style.animationDelay=Math.random()*3+'s'; s.style.animationDuration=(1.4+Math.random()*2.2)+'s'; stars.appendChild(s);
+    }
+    for (let i=0;i<80;i++) {
+      const c=document.createElement('i'); c.className='ny-confetti';
+      c.style.left=Math.random()*100+'%'; c.style.background=colors[Math.floor(Math.random()*colors.length)];
+      c.style.animationDuration=(4+Math.random()*5)+'s'; c.style.animationDelay=Math.random()*5+'s';
+      c.style.width=(6+Math.random()*6)+'px'; c.style.height=(8+Math.random()*8)+'px';
+      c.style.borderRadius=Math.random()>.5?'2px':'50%'; effects.appendChild(c);
+    }
+    for (let i=0;i<25;i++) {
+      const b=document.createElement('i'); b.className='ny-bubble';
+      const size=8+Math.random()*18; b.style.width=size+'px'; b.style.height=size+'px';
+      b.style.left=Math.random()*100+'%'; b.style.animationDuration=(6+Math.random()*8)+'s';
+      b.style.animationDelay=Math.random()*6+'s'; effects.appendChild(b);
+    }
+    function firework() {
+      if (!newYearScreen.classList.contains('active')) return;
+      const x=10+Math.random()*80, y=12+Math.random()*48;
+      const count=22+Math.floor(Math.random()*12);
+      for(let i=0;i<count;i++){
+        const p=document.createElement('i'); p.className='ny-firework';
+        p.style.left=x+'%'; p.style.top=y+'%';
+        const color=colors[Math.floor(Math.random()*colors.length)];
+        p.style.background=color; p.style.boxShadow='0 0 10px '+color+',0 0 18px '+color;
+        effects.appendChild(p);
+        const angle=(Math.PI*2*i)/count+Math.random()*.3, speed=50+Math.random()*80;
+        const vx=Math.cos(angle)*speed, vy=Math.sin(angle)*speed;
+        let px=0,py=0,opacity=1;
+        const timer=setInterval(()=>{
+          px+=vx*.016; py+=vy*.016+.55; opacity-=.015;
+          p.style.transform='translate('+px+'px,'+py+'px)'; p.style.opacity=Math.max(0,opacity);
+          if(opacity<=0){clearInterval(timer);p.remove();}
+        },16);
+      }
+    }
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      firework(); setInterval(firework,1900);
+    }
+  }
+  function updateNewYearScreen() {
+    const now=new Date();
+    const start=new Date(2027,0,1,0,0,0,0);
+    const end=new Date(2027,0,1,6,0,0,0);
+    const active=now>=start && now<end;
+    newYearScreen.classList.toggle('active',active);
+    newYearScreen.setAttribute('aria-hidden',String(!active));
+    if(active) startNewYearScreenEffects();
+  }
+  updateNewYearScreen();
+  setInterval(updateNewYearScreen,10000);
 
   const STATION = 'vexorahost', STREAM = `https://stream.laut.fm/${STATION}`, API = `https://api.laut.fm/station/${STATION}`;
   const $ = id => document.getElementById(id);
