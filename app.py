@@ -16,7 +16,7 @@ from argon2.exceptions import VerifyMismatchError, VerificationError
 from dotenv import load_dotenv
 from flask import (
     Flask, jsonify, request, send_from_directory, session,
-    render_template_string, send_file
+    send_file, Response
 )
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -495,7 +495,8 @@ async function backup(){try{let r=await fetch('/api/admin/backup');if(!r.ok){let
 
 @app.get("/admin")
 def admin_dashboard():
-    return render_template_string(ADMIN_HTML)
+    # Static HTML/CSS/JS — not a Jinja template (}} in CSS/JS caused 500 with render_template_string).
+    return Response(ADMIN_HTML, mimetype="text/html; charset=utf-8")
 
 
 # =========================================================
@@ -1233,7 +1234,8 @@ async function changePassword(){try{await api('/api/dj/password',{method:'POST',
 
 @app.get("/dj")
 def dj_portal():
-    return render_template_string(DJ_PORTAL_HTML)
+    # Static HTML — same Jinja pitfall as /admin
+    return Response(DJ_PORTAL_HTML, mimetype="text/html; charset=utf-8")
 
 @app.get("/api/dj/csrf")
 def dj_csrf():
