@@ -230,6 +230,8 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             ensure_column(cur, "dj_accounts", "bio", "TEXT NULL")
+            ensure_column(cur, "dj_accounts", "profile_image", "MEDIUMBLOB NULL")
+            ensure_column(cur, "dj_accounts", "profile_image_mime", "VARCHAR(40) NULL")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS dj_schedule (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -1124,6 +1126,15 @@ input:focus, textarea:focus {
     </div>
 
     <div class="card">
+      <h3>🖼️ Mein Profilbild</h3>
+      <p class="sub">Lade ein eigenes Bild hoch (PNG, JPG oder WebP, maximal 1,5 MB).</p>
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px">
+        <img id="djAvatarPreview" alt="Dein Profilbild" src="" style="width:104px;height:104px;object-fit:cover;border-radius:50%;border:2px solid var(--cyan);background:#0c0f1a">
+        <div style="flex:1;min-width:180px"><label for="djAvatarFile">Bild auswählen</label><input id="djAvatarFile" type="file" accept="image/png,image/jpeg,image/webp"><button type="button" onclick="uploadDJAvatar()">Profilbild speichern</button></div>
+      </div>
+    </div>
+
+    <div class="card">
       <h3>✏️ Profil bearbeiten</h3>
       <p class="sub">Kurzer Text über dich – sichtbar für das Team und optional auf der Website.</p>
       <label for="djBioInput">Bio / Über mich</label>
@@ -1185,9 +1196,11 @@ function show(d){
   $('email').textContent=d.email||'';
   $('djBioText').textContent=d.bio||'Noch keine Beschreibung hinterlegt.';
   $('djBioInput').value=d.bio||'';
+  $('djAvatarPreview').src=d.avatar_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22104%22 height=%22104%22%3E%3Crect width=%22104%22 height=%22104%22 rx=%2252%22 fill=%22%231b2036%22/%3E%3Ctext x=%2252%22 y=%2263%22 text-anchor=%22middle%22 font-size=%2240%22 fill=%22%2322e3ff%22%3E'+encodeURIComponent((d.display_name||'DJ').trim().slice(0,1).toUpperCase())+'%3C/text%3E%3C/svg%3E';
   loadDJSchedule();
 }
 async function saveDJProfile(){try{await api('/api/dj/profile',{method:'POST',body:JSON.stringify({bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';msg('Profil gespeichert.')}catch(e){msg(e.message)}}
+async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
 async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
 async function createDJShow(){try{const title=$('djShowTitle').value.trim(),starts=$('djShowStart').value,ends=$('djShowEnd').value;if(!title||!starts||!ends)throw Error('Bitte Name, Beginn und Ende ausfüllen.');await api('/api/dj/schedule',{method:'POST',body:JSON.stringify({title,starts_at:starts,ends_at:ends,description:$('djShowDescription').value})});$('djShowTitle').value='';$('djShowStart').value='';$('djShowEnd').value='';$('djShowDescription').value='';await loadDJSchedule();msg('Deine Sendung wurde in den Sendeplan eingetragen.')}catch(e){msg(e.message)}}
 async function deleteDJShow(id){if(!confirm('Diesen Sendetermin wirklich löschen?'))return;try{await api('/api/dj/schedule/'+id,{method:'DELETE'});await loadDJSchedule();msg('Sendetermin gelöscht.')}catch(e){msg(e.message)}}
@@ -1231,7 +1244,8 @@ def dj_required(fn):
 def dj_public_data(row):
     return {"id": row["id"], "username": row["username"], "display_name": row["display_name"],
             "full_name": row["full_name"], "email": row["email"], "music_style": row["music_style"],
-            "show_day": row["show_day"], "show_time": row["show_time"], "bio": row.get("bio", "")}
+            "show_day": row["show_day"], "show_time": row["show_time"], "bio": row.get("bio", ""),
+            "avatar_url": f"/api/site/djs/{row['id']}/avatar" if row.get("profile_image") else ""}
 
 @app.post("/api/dj/login")
 @limiter.limit("5 per minute")
@@ -1308,6 +1322,42 @@ def admin_list_djs():
             rows=cur.fetchall()
     for row in rows: row["created_at"]=now_iso(row["created_at"])
     return jsonify(djs=rows)
+
+@app.get("/api/site/djs/<int:dj_id>/avatar")
+def public_dj_avatar(dj_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT profile_image,profile_image_mime FROM dj_accounts WHERE id=%s AND active=1", (dj_id,))
+            row=cur.fetchone()
+    if not row or not row.get("profile_image"):
+        return jsonify(error="Profilbild nicht gefunden."),404
+    return send_file(io.BytesIO(row["profile_image"]), mimetype=row["profile_image_mime"] or "image/jpeg", max_age=300)
+
+
+@app.post("/api/dj/avatar")
+@dj_required
+@dj_csrf_required
+@limiter.limit("10 per hour")
+def dj_upload_avatar():
+    uploaded=request.files.get("avatar")
+    if not uploaded or not uploaded.filename:
+        return jsonify(error="Bitte ein Bild auswählen."),400
+    raw=uploaded.read(1572865)
+    if not raw or len(raw)>1572864:
+        return jsonify(error="Das Bild darf maximal 1,5 MB groß sein."),400
+    signatures=((b"\x89PNG\r\n\x1a\n","image/png"),(b"\xff\xd8\xff","image/jpeg"),(b"RIFF","image/webp"))
+    mime=next((m for sig,m in signatures if raw.startswith(sig)),None)
+    if mime=="image/webp" and (len(raw)<12 or raw[8:12]!=b"WEBP"):
+        mime=None
+    if not mime:
+        return jsonify(error="Erlaubt sind nur echte PNG-, JPG- oder WebP-Bilder."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE dj_accounts SET profile_image=%s,profile_image_mime=%s WHERE id=%s AND active=1", (raw,mime,session["dj_id"]))
+            if not cur.rowcount:
+                return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
+    return jsonify(ok=True,avatar_url=f"/api/site/djs/{session['dj_id']}/avatar")
+
 
 @app.post("/api/admin/djs")
 @admin_required
@@ -1644,7 +1694,8 @@ def public_site_settings():
 def public_dj_profiles():
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id,display_name,music_style,show_day,show_time,bio
+            cur.execute("""SELECT id,display_name,music_style,show_day,show_time,bio,
+                                   CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
                            FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
             rows = cur.fetchall()
     return jsonify(djs=rows)
