@@ -67,6 +67,14 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 #msg{font-size:14px;min-height:20px}.ok{color:var(--cyan)}.err{color:#ff7a90}
 #ann{display:none;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;background:var(--card);color:var(--soft)}
 
+.newyear-countdown{position:relative;overflow:hidden}
+.firework-burst{position:absolute;top:18px;width:62px;height:62px;pointer-events:none;opacity:.85}
+.firework-burst.left{left:clamp(8px,8%,90px)}
+.firework-burst.right{right:clamp(8px,8%,90px);animation-delay:1.1s}
+.firework-burst i{position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:50%;background:#ffe58a;box-shadow:0 -25px #ffe58a,18px -18px #ff70db,25px 0 #72e8ff,18px 18px #ffe58a,0 25px #ff70db,-18px 18px #72e8ff,-25px 0 #ffe58a,-18px -18px #ff70db;animation:firework-pop 2.4s ease-out infinite}
+.firework-burst.right i{animation-delay:1.1s}
+@keyframes firework-pop{0%{transform:translate(-50%,-50%) scale(.12);opacity:0}18%{opacity:1}70%{transform:translate(-50%,-50%) scale(1);opacity:.9}100%{transform:translate(-50%,-50%) scale(1.25);opacity:0}}
+@media(prefers-reduced-motion:reduce){.firework-burst i{animation:none;opacity:.7}}
 .newyear-countdown{position:relative;text-align:center;padding:26px 18px;border:1px solid #6b55a5;border-radius:18px;background:linear-gradient(115deg,#17132e,#21183c 55%,#351c43);box-shadow:0 12px 40px #0006}
 .newyear-countdown .eyebrow{color:#d9b8ff;font-size:13px;font-weight:700;letter-spacing:3px}
 .newyear-countdown h2{margin:8px 0;color:#fff;font-size:clamp(22px,4vw,32px)}
@@ -90,6 +98,8 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 <div id="ann" role="status"></div>
 <div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
 <section class="newyear-countdown" aria-label="Countdown bis Neujahr">
+  <div class="firework-burst left" aria-hidden="true"><i></i></div>
+  <div class="firework-burst right" aria-hidden="true"><i></i></div>
   <div class="eyebrow">MALVO.EU RADIO · SILVESTER 2026</div>
   <h2>Der Countdown bis 2027 läuft! ✨</h2>
   <div class="countdown-grid" id="newyear-timer" aria-live="off">
