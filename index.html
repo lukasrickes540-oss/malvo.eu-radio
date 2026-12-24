@@ -13,6 +13,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#09130f;--card:#111f19;--line:#294638;--text:#f4f3e9;--soft:#c9d6cb;--mute:#a5b8a9;--cyan:#d8b45a;--pink:#c94c58;--green:#2d8a59;--gold:#e7c875}
+body.normal-design{--bg:#0b0d14;--card:#151827;--line:#292e48;--text:#f5f6ff;--soft:#c5c9dc;--mute:#9299b5;--cyan:#35d8ff;--pink:#ff4fd8;--green:#2d8a59;--gold:#e7c875}
+body.normal-design{background:radial-gradient(ellipse at 50% 0%,#20264a 0%,var(--bg) 58%)}
+body.normal-design .holiday-banner,body.normal-design .snow{display:none!important}
+body.normal-design header{border-bottom-color:var(--line)}
+body.normal-design header:after{content:none}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:radial-gradient(ellipse at 50% 0%,#183626 0%,var(--bg) 58%);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif}
 a{color:var(--mute);text-decoration:none}a:hover{color:var(--cyan)}
@@ -121,6 +126,15 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 </div>
 <script>
 (() => {
+  // Weihnachtsdesign endet automatisch am 25.12.2026 um 06:00 Uhr (deutsche Ortszeit).
+  const christmasDesignEnds = new Date(2026, 11, 25, 6, 0, 0).getTime();
+  function applySeasonalDesign() {
+    const normal = Date.now() >= christmasDesignEnds;
+    document.body.classList.toggle('normal-design', normal);
+  }
+  applySeasonalDesign();
+  setInterval(applySeasonalDesign, 15000);
+
   const STATION = 'vexorahost', STREAM = `https://stream.laut.fm/${STATION}`, API = `https://api.laut.fm/station/${STATION}`;
   const $ = id => document.getElementById(id);
   const audio = new Audio(); audio.preload = 'none';
