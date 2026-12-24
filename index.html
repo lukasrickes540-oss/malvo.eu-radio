@@ -64,7 +64,7 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 .team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
 .team-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;align-items:center;gap:16px;min-width:0;transition:transform .2s,border-color .2s}
 .team-card:hover{transform:translateY(-3px);border-color:var(--cyan)}
-.team-avatar{width:64px;height:64px;flex:none;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--cyan),var(--pink));color:#0b0d14;font-size:23px;font-weight:700}
+.team-avatar{width:64px;height:64px;flex:none;border-radius:50%;display:grid;place-items:center;object-fit:cover;background:linear-gradient(135deg,var(--cyan),var(--pink));color:#0b0d14;font-size:23px;font-weight:700}
 .team-info{display:flex;flex-direction:column;gap:5px;min-width:0}
 .team-info b{font-size:18px;overflow-wrap:anywhere}
 .team-info span{font-size:14px;color:var(--soft)}
@@ -335,10 +335,10 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
       if (!members.length) { box.replaceChildren(el('div','empty','Unser Team wird gerade aufgebaut.')); return; }
       box.replaceChildren(...members.map(member => {
         const card = el('article','team-card');
-        const avatar = el('div','team-avatar');
+        const avatar = member.avatar_url ? el('img','team-avatar') : el('div','team-avatar');
         const name = String(member.display_name || 'MALVO DJ').trim();
-        avatar.textContent = name.split(/\\s+/).slice(0,2).map(part => part.charAt(0)).join('').toUpperCase();
-        avatar.setAttribute('aria-hidden','true');
+        if (member.avatar_url) { avatar.src = member.avatar_url; avatar.alt = 'Profilbild von '+name; avatar.loading = 'lazy'; }
+        else { avatar.textContent = name.split(/\\s+/).slice(0,2).map(part => part.charAt(0)).join('').toUpperCase(); avatar.setAttribute('aria-hidden','true'); }
         const info = el('div','team-info');
         info.append(el('b','',name));
         info.append(el('span','',member.music_style || 'MALVO.EU RADIO DJ'));
