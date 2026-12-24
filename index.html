@@ -61,6 +61,15 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 .wish button{height:48px;border:0;border-radius:12px;background:linear-gradient(100deg,#b93e4e,#d5a84e);color:#fff;font-size:16px;font-weight:700}.wish button:disabled{opacity:.6}
 #msg{font-size:14px;min-height:20px}.ok{color:var(--cyan)}.err{color:#ff7a90}
 #ann{display:none;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;background:var(--card);color:var(--soft)}
+
+.newyear-countdown{position:relative;text-align:center;padding:26px 18px;border:1px solid #6b55a5;border-radius:18px;background:linear-gradient(115deg,#17132e,#21183c 55%,#351c43);box-shadow:0 12px 40px #0006}
+.newyear-countdown .eyebrow{color:#d9b8ff;font-size:13px;font-weight:700;letter-spacing:3px}
+.newyear-countdown h2{margin:8px 0;color:#fff;font-size:clamp(22px,4vw,32px)}
+.countdown-grid{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+.countdown-unit{min-width:76px;padding:12px 14px;border:1px solid #7259a8;border-radius:12px;background:#100d20}
+.countdown-unit b{display:block;color:#f2d6ff;font-size:clamp(25px,5vw,36px);font-variant-numeric:tabular-nums}
+.countdown-unit span{color:#c8b9dc;font-size:11px;letter-spacing:1.5px}
+.newyear-countdown p{margin:16px 0 0;color:#ded3ec}
 .holiday-banner{position:relative;overflow:hidden;text-align:center;padding:22px 18px;border:1px solid #8a6b36;border-radius:18px;background:linear-gradient(110deg,#173b2b,#1b2920 55%,#5a2029);box-shadow:0 12px 40px #0006}.holiday-banner strong{display:block;color:#f1d78f;font-size:clamp(20px,3vw,28px);letter-spacing:2px}.holiday-banner p{margin:7px 0 0;color:#f4eee0;font-size:15px}.holiday-banner .holly{color:#e5c777;letter-spacing:8px;margin-bottom:8px}.snow{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:.55;background-image:radial-gradient(2px 2px at 20px 30px,#fff 98%,transparent),radial-gradient(2px 2px at 80px 120px,#fff 98%,transparent),radial-gradient(1.5px 1.5px at 150px 70px,#fff 98%,transparent),radial-gradient(2px 2px at 220px 180px,#fff 98%,transparent);background-size:260px 220px;animation:snowfall 18s linear infinite}@keyframes snowfall{to{background-position:0 440px}}footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:24px;font-size:14px;color:var(--mute)}
 footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}.footer-links{justify-content:center;flex-wrap:wrap}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{from{opacity:1}to{opacity:.45}}
@@ -75,6 +84,17 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 <nav><a href="#live">Live</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a></nav></header>
 <div id="ann" role="status"></div>
 <div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
+<section class="newyear-countdown" aria-label="Countdown bis Neujahr">
+  <div class="eyebrow">MALVO.EU RADIO · SILVESTER 2026</div>
+  <h2>Der Countdown bis 2027 läuft! ✨</h2>
+  <div class="countdown-grid" id="newyear-timer" aria-live="off">
+    <div class="countdown-unit"><b id="ny-days">--</b><span>TAGE</span></div>
+    <div class="countdown-unit"><b id="ny-hours">--</b><span>STUNDEN</span></div>
+    <div class="countdown-unit"><b id="ny-minutes">--</b><span>MINUTEN</span></div>
+    <div class="countdown-unit"><b id="ny-seconds">--</b><span>SEKUNDEN</span></div>
+  </div>
+  <p id="ny-message">Feier mit uns ins neue Jahr – mit deinem Sound und deinem Radio! 🎆</p>
+</section>
 <section id="live" class="hero">
 <div class="col">
 <div class="badge"><span class="dot"></span>ON AIR</div>
@@ -185,6 +205,25 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
     } catch (err) { m.className = 'err'; m.textContent = err.message; }
     $('wbtn').disabled = false;
   });
+  function updateNewYearCountdown() {
+    const target = new Date(2027, 0, 1, 0, 0, 0).getTime();
+    const diff = target - Date.now();
+    if (diff <= 0) {
+      $('ny-days').textContent = '0'; $('ny-hours').textContent = '00';
+      $('ny-minutes').textContent = '00'; $('ny-seconds').textContent = '00';
+      $('ny-message').textContent = 'Frohes neues Jahr 2027! 🎆 Das MALVO.EU RADIO-Team wünscht dir ein glückliches neues Jahr!';
+      return;
+    }
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+    const minutes = Math.floor((diff % 3600000) / 60000);
+    const seconds = Math.floor((diff % 60000) / 1000);
+    $('ny-days').textContent = days;
+    $('ny-hours').textContent = String(hours).padStart(2, '0');
+    $('ny-minutes').textContent = String(minutes).padStart(2, '0');
+    $('ny-seconds').textContent = String(seconds).padStart(2, '0');
+  }
+  updateNewYearCountdown(); setInterval(updateNewYearCountdown, 1000);
   loadNow(); loadSongs(); loadSchedule(); loadAnn();
   setInterval(loadNow, 15000); setInterval(loadSchedule, 300000);
 })();
