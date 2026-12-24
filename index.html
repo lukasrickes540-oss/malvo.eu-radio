@@ -18,6 +18,15 @@ body.normal-design{background:radial-gradient(ellipse at 50% 0%,#20264a 0%,var(-
 body.normal-design .holiday-banner,body.normal-design .snow{display:none!important}
 body.normal-design header{border-bottom-color:var(--line)}
 body.normal-design header:after{content:none}
+body.newyear-design{--bg:#100b20;--card:#1b1430;--line:#49336c;--text:#fff8ff;--soft:#e1d3ef;--mute:#b8a5ce;--cyan:#f4d36f;--pink:#d66bff;--green:#2d8a59;--gold:#ffd86b;background:radial-gradient(ellipse at 50% 0%,#45205f 0%,#17102a 48%,var(--bg) 82%)}
+body.newyear-design .holiday-banner,body.newyear-design .snow{display:none!important}
+body.newyear-design header{border-bottom-color:#74519a}
+body.newyear-design header:after{content:"✦  ✧  🎆  ✧  ✦";color:var(--gold)}
+body.newyear-design .badge{border-color:var(--gold);color:var(--gold);background:#332044}
+body.newyear-design #play{background:linear-gradient(135deg,#ffe28a,#d66bff)}
+body.newyear-design .player,body.newyear-design .day,body.newyear-design .wish{border-color:#61427e}
+body.newyear-design .newyear-countdown{border-color:#d19aff;background:linear-gradient(115deg,#25143f,#3c1b55 55%,#21153e);box-shadow:0 12px 45px #a84bff22}
+body.newyear-design .firework-burst i{box-shadow:0 -25px #ffe58a,18px -18px #ff70db,25px 0 #72e8ff,18px 18px #ffe58a,0 25px #ff70db,-18px 18px #72e8ff,-25px 0 #ffe58a,-18px -18px #ff70db}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:radial-gradient(ellipse at 50% 0%,#183626 0%,var(--bg) 58%);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif}
 a{color:var(--mute);text-decoration:none}a:hover{color:var(--cyan)}
@@ -141,11 +150,15 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 </div>
 <script>
 (() => {
-  // Weihnachtsdesign endet automatisch am 26.12.2026 um 06:00 Uhr (deutsche Ortszeit).
+  // Weihnachtsdesign bis 26.12.2026, 06:00 Uhr; danach Neujahrsdesign bis 01.01.2027, 06:00 Uhr.
   const christmasDesignEnds = new Date(2026, 11, 26, 6, 0, 0).getTime();
+  const newyearDesignEnds = new Date(2027, 0, 1, 6, 0, 0).getTime();
   function applySeasonalDesign() {
-    const normal = Date.now() >= christmasDesignEnds;
-    document.body.classList.toggle('normal-design', normal);
+    const now = Date.now();
+    const christmas = now < christmasDesignEnds;
+    const newyear = now >= christmasDesignEnds && now < newyearDesignEnds;
+    document.body.classList.toggle('newyear-design', newyear);
+    document.body.classList.toggle('normal-design', !christmas && !newyear);
   }
   applySeasonalDesign();
   setInterval(applySeasonalDesign, 15000);
