@@ -126,8 +126,8 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 </div>
 <script>
 (() => {
-  // Weihnachtsdesign endet automatisch am 25.12.2026 um 06:00 Uhr (deutsche Ortszeit).
-  const christmasDesignEnds = new Date(2026, 11, 25, 6, 0, 0).getTime();
+  // Weihnachtsdesign endet automatisch am 26.12.2026 um 06:00 Uhr (deutsche Ortszeit).
+  const christmasDesignEnds = new Date(2026, 11, 26, 6, 0, 0).getTime();
   function applySeasonalDesign() {
     const normal = Date.now() >= christmasDesignEnds;
     document.body.classList.toggle('normal-design', normal);
