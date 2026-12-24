@@ -528,6 +528,11 @@ def index():
     return send_from_directory(BASE_DIR, "index.html")
 
 
+@app.get("/team")
+def team_page():
+    return send_from_directory(BASE_DIR, "team.html")
+
+
 @app.get("/impressum")
 def impressum():
     return send_from_directory(BASE_DIR, "impressum.html")
