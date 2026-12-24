@@ -397,10 +397,30 @@ button:hover,.tab:hover{border-color:#22e3ff}
 #login button,#portal .panel button:not(.danger){background:#22e3ff;border-color:#22e3ff;color:#0b0d14;font-weight:700}
 button.danger{background:#ff4fd8!important;border-color:#ff4fd8!important;color:#0b0d14!important}
 th{color:#9aa3c7;font-weight:500;letter-spacing:.5px}
+
+#login.admin-login{max-width:430px;margin:7vh auto 30px;padding:30px 28px;background:linear-gradient(155deg,#171d32,#111624)!important;border:1px solid #2a3554!important;border-radius:22px!important;box-shadow:0 22px 65px rgba(0,0,0,.38),0 0 35px rgba(34,227,255,.07)!important}
+.admin-login-logo{display:grid;place-items:center;margin:0 auto 18px;width:68px;height:68px;border-radius:20px;background:linear-gradient(135deg,#22e3ff,#ff4fd8);box-shadow:0 0 34px rgba(34,227,255,.25);font-size:30px}
+.admin-login-heading{text-align:center;margin-bottom:26px}
+.admin-login-heading h2{margin:0 0 7px;font-size:25px;letter-spacing:-.5px}
+.admin-login-heading p{margin:0;color:#9aa3c7;font-size:13px;line-height:1.5}
+.admin-login label{margin:0 0 7px;font-size:12px;letter-spacing:.5px;text-transform:uppercase}
+.admin-login input{padding:14px 15px;margin:0 0 17px;border-radius:12px!important}
+.admin-login-submit{width:100%;padding:14px!important;margin-top:3px;justify-content:center;box-shadow:0 7px 22px rgba(34,227,255,.18)}
+.admin-login-foot{text-align:center;color:#7883a5;font-size:11px;margin-top:20px}
+@media(max-width:520px){#login.admin-login{margin:5vh 0 24px;padding:25px 20px}}
 </style></head><body>
 <header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
 <main><div id="notice"></div>
-<section id="login" class="panel"><h2>Admin-Anmeldung</h2><label>Benutzername</label><input id="username" autocomplete="username"><label>Passwort</label><input id="password" type="password" autocomplete="current-password"><button class="primary" onclick="login()">Anmelden</button></section>
+<section id="login" class="panel admin-login">
+<div class="admin-login-logo"><span>📻</span></div>
+<div class="admin-login-heading"><h2>Willkommen zurück!</h2><p>Melde dich bei deiner MALVO.EU RADIO-Zentrale an.</p></div>
+<form onsubmit="event.preventDefault();login()">
+<label for="username">Benutzername</label><input id="username" name="username" autocomplete="username" placeholder="Dein Benutzername" required>
+<label for="password">Passwort</label><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Dein Passwort" required>
+<button class="primary admin-login-submit" type="submit">🔐 Sicher anmelden</button>
+</form>
+<div class="admin-login-foot">MALVO.EU RADIO · Geschützter Admin-Bereich</div>
+</section>
 <section id="app" class="hidden">
 <nav>
 <button class="tab active" data-tab="dashboard">Übersicht</button><button class="tab" data-tab="users">Benutzer</button>
