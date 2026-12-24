@@ -3,28 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>malvo.eu radio – Live Webstream</title>
-<meta name="description" content="malvo.eu radio – Live-Webradio mit DJs, Sendeplan und Wunschliste. Jetzt im Stream mithören.">
-<meta name="theme-color" content="#0b0d14">
+<title>MALVO.EU RADIO – Weihnachtsstream</title>
+<meta name="description" content="Frohe Weihnachten mit MALVO.EU RADIO – Weihnachtsstimmung, Musik, DJs und Wünsche live im Stream.">
+<meta name="theme-color" content="#102018">
 <meta property="og:title" content="malvo.eu radio – Dein Sound. Live aus dem Studio.">
 <meta property="og:description" content="Musik, Mixsets und Wünsche aus der Community – direkt vom DJ-Pult.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0d14'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23ff4fd8'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%230b0d14'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b0d14;--card:#141826;--line:#262c44;--text:#e8eaf6;--soft:#b4bbd9;--mute:#9aa3c7;--cyan:#22e3ff;--pink:#ff4fd8}
+:root{--bg:#09130f;--card:#111f19;--line:#294638;--text:#f4f3e9;--soft:#c9d6cb;--mute:#a5b8a9;--cyan:#d8b45a;--pink:#c94c58;--green:#2d8a59;--gold:#e7c875}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#183626 0%,var(--bg) 58%);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif}
 a{color:var(--mute);text-decoration:none}a:hover{color:var(--cyan)}
 button,input{font-family:inherit}button{cursor:pointer}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:8px}
 .wrap{max-width:1280px;margin:0 auto;padding:0 clamp(18px,4vw,48px) 48px;display:flex;flex-direction:column;gap:56px}
-header{display:flex;align-items:center;justify-content:space-between;min-height:80px;gap:16px;flex-wrap:wrap}
+header{display:flex;align-items:center;justify-content:space-between;min-height:80px;gap:16px;flex-wrap:wrap;border-bottom:1px solid #31533d;position:relative}header:after{content:"✦  ✧  ✦  ✧  ✦";position:absolute;left:0;right:0;bottom:-13px;text-align:center;color:var(--gold);font-size:13px;letter-spacing:16px;pointer-events:none}
 .logo{font-size:24px;font-weight:700}.logo span{color:var(--pink)}
 nav{display:flex;gap:24px;font-size:15px;flex-wrap:wrap}
 .hero{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 .col{display:flex;flex-direction:column;gap:24px}
-.badge{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;padding:8px 16px;border:1px solid var(--pink);border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1.5px;color:#ff8ae6}
+.badge{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;padding:8px 16px;border:1px solid var(--gold);border-radius:999px;font-size:13px;font-weight:700;letter-spacing:1.5px;color:var(--gold);background:#263b2b}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--pink);animation:pulse 1.2s ease-in-out infinite alternate}
 h1{margin:0;font-size:clamp(38px,6vw,64px);line-height:1.05}h1 span{color:var(--cyan)}
 h2{margin:0;font-size:clamp(26px,4vw,36px)}
@@ -58,10 +58,10 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 .wish{width:100%;max-width:560px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:32px;display:flex;flex-direction:column;gap:20px}
 .wish p{margin:0;color:var(--soft);font-size:15px;line-height:1.5}.wish label{font-size:14px;color:var(--soft);display:flex;flex-direction:column;gap:6px}
 .wish input[type=text]{height:48px;padding:0 16px;border-radius:12px;border:1px solid #3a4262;background:var(--bg);color:var(--text);font-size:16px}
-.wish button{height:48px;border:0;border-radius:12px;background:var(--pink);color:var(--bg);font-size:16px;font-weight:700}.wish button:disabled{opacity:.6}
+.wish button{height:48px;border:0;border-radius:12px;background:linear-gradient(100deg,#b93e4e,#d5a84e);color:#fff;font-size:16px;font-weight:700}.wish button:disabled{opacity:.6}
 #msg{font-size:14px;min-height:20px}.ok{color:var(--cyan)}.err{color:#ff7a90}
 #ann{display:none;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;background:var(--card);color:var(--soft)}
-footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:24px;font-size:14px;color:var(--mute)}
+.holiday-banner{position:relative;overflow:hidden;text-align:center;padding:22px 18px;border:1px solid #8a6b36;border-radius:18px;background:linear-gradient(110deg,#173b2b,#1b2920 55%,#5a2029);box-shadow:0 12px 40px #0006}.holiday-banner strong{display:block;color:#f1d78f;font-size:clamp(20px,3vw,28px);letter-spacing:2px}.holiday-banner p{margin:7px 0 0;color:#f4eee0;font-size:15px}.holiday-banner .holly{color:#e5c777;letter-spacing:8px;margin-bottom:8px}.snow{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:.55;background-image:radial-gradient(2px 2px at 20px 30px,#fff 98%,transparent),radial-gradient(2px 2px at 80px 120px,#fff 98%,transparent),radial-gradient(1.5px 1.5px at 150px 70px,#fff 98%,transparent),radial-gradient(2px 2px at 220px 180px,#fff 98%,transparent);background-size:260px 220px;animation:snowfall 18s linear infinite}@keyframes snowfall{to{background-position:0 440px}}footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:24px;font-size:14px;color:var(--mute)}
 footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px}.footer-links{justify-content:center;flex-wrap:wrap}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{from{opacity:1}to{opacity:.45}}
 @media(max-width:900px){.hero{grid-template-columns:1fr}.art{height:340px;order:-1}.cover{margin-right:-50px}}
@@ -69,10 +69,12 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 </style>
 </head>
 <body>
+<div class="snow" aria-hidden="true"></div>
 <div class="wrap" id="app">
 <header><div class="logo">malvo<span>.eu</span> radio</div>
 <nav><a href="#live">Live</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a></nav></header>
 <div id="ann" role="status"></div>
+<div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
 <section id="live" class="hero">
 <div class="col">
 <div class="badge"><span class="dot"></span>ON AIR</div>
@@ -95,7 +97,7 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 <label>Titel &amp; Interpret<input id="w1" type="text" maxlength="180" required autocomplete="off"></label>
 <label>Dein Name<input id="w2" type="text" maxlength="100" autocomplete="nickname"></label>
 <button type="submit" id="wbtn">Wunsch senden</button><div id="msg" role="status"></div></form></section>
-<footer class="site-footer"><span>© MALVO.EU RADIO · Live gesendet vom DJ-Pult</span><div class="footer-links"><a href="/dj">DJ-Login</a><a href="/admin">Admin</a><a href="/impressum">Impressum</a></div></footer>
+<footer class="site-footer"><span>🎄 Frohe Weihnachten · © MALVO.EU RADIO</span><div class="footer-links"><a href="/dj">DJ-Login</a><a href="/admin">Admin</a><a href="/impressum">Impressum</a></div></footer>
 </div>
 <script>
 (() => {
