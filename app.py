@@ -543,7 +543,7 @@ th{color:#9aa3c7;font-weight:500;letter-spacing:.5px}
 <div id="wishes" class="page hidden">
 <div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
 </div>
-<div id="tickets" class="page hidden"><div class="panel"><h2>Support-System</h2><div id="ticketList"></div></div></div>
+<div id="tickets" class="page hidden"><div class="panel"><div class="row" style="align-items:center;justify-content:space-between"><h2>Support-System</h2><button class="danger" onclick="deleteAllTickets()">Alle Tickets löschen</button></div><p class="muted">Tickets einzeln oder vollständig löschen. Das Löschen kann nicht rückgängig gemacht werden.</p><div id="ticketList"></div></div></div>
 <div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
 <div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
 <div id="teamcodes" class="page hidden"><div class="panel"><h2>🔐 Team-Zugang verwalten</h2><p class="muted">Diese Codes schützen ausschließlich die Team-Seite unter /team. Sie ändern nichts am DJ-Portal oder Admin-Login.</p><div class="row"><div><label>Name / Person</label><input id="teamCodeLabel" maxlength="80" placeholder="z. B. Team Lukas"></div><div><label>Zugangscode (mind. 6 Zeichen)</label><input id="teamCodeValue" type="password" minlength="6" autocomplete="new-password" placeholder="Neuen Code eingeben"></div><div><label>Team-Rolle</label><select id="teamCodeRole"><option>Teammitglied</option><option>DJ</option><option>Moderator</option><option>Admin</option><option>Owner</option></select></div></div><button class="primary" onclick="createTeamCode()">Team-Code erstellen</button><p class="muted">Der Code wird sicher gehasht gespeichert und kann später nicht erneut angezeigt werden. Teile ihn direkt nach dem Erstellen mit der Person.</p></div><div class="panel"><h3>Vorhandene Team-Codes</h3><div id="teamCodeList">Lade Codes …</div></div></div>
@@ -577,7 +577,9 @@ async function deleteSchedule(id){if(!confirm('Sendetermin löschen?'))return;tr
 async function wishes(){let d=await api('/api/admin/wishes');wishList.innerHTML=d.wishes.map(w=>`<div class="panel"><b>#${w.id} – ${esc(w.song_title)}</b><p>${esc(w.artist||'Interpret unbekannt')} · Wunsch von ${esc(w.requester)}</p><p>${esc(w.message||'')}</p><small>${w.created_at} · Status: ${esc(w.status)}</small><p><button onclick="updateWish(${w.id},'done')">Erledigt</button> <button onclick="updateWish(${w.id},'new')">Wieder öffnen</button> <button class="danger" onclick="deleteWish(${w.id})">Löschen</button></p></div>`).join('')||'Noch keine Hörerwünsche eingegangen.'}
 async function updateWish(id,status){try{await api('/api/admin/wishes/'+id,{method:'PATCH',body:JSON.stringify({status})});await wishes()}catch(e){note(e.message)}}
 async function deleteWish(id){if(!confirm('Diesen Wunsch wirklich löschen?'))return;try{await api('/api/admin/wishes/'+id,{method:'DELETE'});await wishes()}catch(e){note(e.message)}}
-async function tickets(){let d=await api('/api/admin/tickets');ticketList.innerHTML=d.tickets.map(t=>`<div class="panel"><b>#${t.id} – ${esc(t.subject)}</b><p>${esc(t.message)}</p><small>${esc(t.created_by)} · ${t.created_at} · ${t.status}</small><p>${t.staff_reply?esc(t.staff_reply):''}</p><textarea id="reply${t.id}" placeholder="Antwort / Notiz"></textarea><select id="status${t.id}"><option ${t.status==='open'?'selected':''}>open</option><option ${t.status==='in_progress'?'selected':''}>in_progress</option><option ${t.status==='closed'?'selected':''}>closed</option></select><button onclick="updateTicket(${t.id})">Aktualisieren</button></div>`).join('')||'Keine Tickets'}
+async function tickets(){let d=await api('/api/admin/tickets');ticketList.innerHTML=d.tickets.map(t=>`<div class="panel"><b>#${t.id} – ${esc(t.subject)}</b><p>${esc(t.message)}</p><small>${esc(t.created_by)} · ${t.created_at} · ${t.status}</small><p>${t.staff_reply?esc(t.staff_reply):''}</p><textarea id="reply${t.id}" placeholder="Antwort / Notiz"></textarea><select id="status${t.id}"><option ${t.status==='open'?'selected':''}>open</option><option ${t.status==='in_progress'?'selected':''}>in_progress</option><option ${t.status==='closed'?'selected':''}>closed</option></select><button onclick="updateTicket(${t.id})">Aktualisieren</button> <button class="danger" onclick="deleteTicket(${t.id})">Ticket löschen</button></div>`).join('')||'Keine Tickets'}
+async function deleteTicket(id){if(!confirm('Ticket #'+id+' wirklich endgültig löschen?'))return;try{await api('/api/admin/tickets/'+id,{method:'DELETE'});await Promise.all([tickets(),stats()]);note('Ticket gelöscht')}catch(e){note(e.message)}}
+async function deleteAllTickets(){if(!confirm('WIRKLICH ALLE Support-Tickets endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.'))return;try{const d=await api('/api/admin/tickets',{method:'DELETE',body:'{}'});await Promise.all([tickets(),stats()]);note((d.deleted||0)+' Tickets gelöscht')}catch(e){note(e.message)}}
 async function updateTicket(id){try{await api('/api/admin/tickets/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('status'+id).value,staff_reply:document.getElementById('reply'+id).value})});await tickets();note('Ticket aktualisiert')}catch(e){note(e.message)}}
 async function website(){let d=await api('/api/admin/website');maintenance.value=d.maintenance_mode;maintenanceMessage.value=d.maintenance_message;announcement.value=d.announcement}
 async function saveWebsite(){try{await api('/api/admin/website',{method:'POST',body:JSON.stringify({maintenance_mode:maintenance.value,maintenance_message:maintenanceMessage.value,announcement:announcement.value})});note('Website-Einstellungen gespeichert')}catch(e){note(e.message)}}
@@ -2297,6 +2299,33 @@ def admin_update_ticket(ticket_id):
         return jsonify(error="Ticket nicht gefunden."), 404
     audit(current_user(), "support_ticket_updated", f"Ticket #{ticket_id}: {status}")
     return jsonify(ok=True)
+
+
+@app.delete("/api/admin/tickets/<int:ticket_id>")
+@admin_required
+@csrf_required
+def admin_delete_ticket(ticket_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM support_tickets WHERE id=%s", (ticket_id,))
+            deleted = cur.rowcount
+    if not deleted:
+        return jsonify(error="Ticket nicht gefunden."), 404
+    audit(current_user(), "support_ticket_deleted", f"Ticket #{ticket_id} gelöscht")
+    return jsonify(ok=True, deleted=deleted)
+
+
+@app.delete("/api/admin/tickets")
+@admin_required
+@csrf_required
+def admin_delete_all_tickets():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM support_tickets")
+            count = cur.fetchone()["n"]
+            cur.execute("DELETE FROM support_tickets")
+    audit(current_user(), "support_tickets_deleted_all", f"{count} Tickets vollständig gelöscht")
+    return jsonify(ok=True, deleted=count)
 
 
 # =========================================================
