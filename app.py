@@ -603,6 +603,9 @@ table tr:hover td{background:#13213a}
 @media(max-width:760px){main{padding:16px 12px 35px!important}#app{grid-template-columns:1fr;gap:14px}#app nav{grid-column:1;grid-row:auto;position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:5px}#app nav:before{grid-column:1/-1}#app .tab{text-align:center;padding:10px 6px;font-size:11px}#app>.page{grid-column:1;grid-row:2}#dashboard .dash-welcome{padding:20px!important}#dashboard .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:390px){#dashboard .grid{grid-template-columns:1fr!important}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+#app.hidden{display:none!important}
+#app>.page.hidden{display:none!important}
+#app>.page:not(.hidden){display:block}
 
 </style></head><body>
 <header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
