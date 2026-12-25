@@ -505,6 +505,35 @@ th{color:#9aa3c7;font-weight:500;letter-spacing:.5px}
 .admin-login-submit{width:100%;padding:14px!important;margin-top:3px;justify-content:center;box-shadow:0 7px 22px rgba(34,227,255,.18)}
 .admin-login-foot{text-align:center;color:#7883a5;font-size:11px;margin-top:20px}
 @media(max-width:520px){#login.admin-login{margin:5vh 0 24px;padding:25px 20px}}
+
+/* MALVO motion system */
+.malvo-particles{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.24;mix-blend-mode:screen}
+.malvo-loader,.malvo-transition{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(5,7,18,.97);backdrop-filter:blur(14px);transition:opacity .28s ease,visibility .28s ease}
+.malvo-loader.is-hidden,.malvo-transition.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+.malvo-loader-inner{text-align:center;color:#eef2ff;font:700 13px Arial,sans-serif;letter-spacing:.2em}
+.malvo-loader-mark{width:62px;height:62px;margin:0 auto 18px;border:3px solid rgba(89,210,255,.18);border-top-color:#45d7ff;border-right-color:#a18bff;border-radius:50%;box-shadow:0 0 24px rgba(69,215,255,.28);animation:malvo-spin .9s linear infinite}
+.malvo-loader-name{font-size:clamp(16px,3vw,22px);letter-spacing:.12em;text-shadow:0 0 18px rgba(82,205,255,.55)}
+.malvo-loader-sub{margin-top:8px;color:#9daaca;font-size:10px;letter-spacing:.25em}
+@keyframes malvo-spin{to{transform:rotate(360deg)}}
+@keyframes malvo-glow-pulse{0%,100%{box-shadow:0 0 0 rgba(68,207,255,0)}50%{box-shadow:0 0 24px rgba(68,207,255,.2)}}
+@keyframes malvo-eq{0%,100%{transform:scaleY(.22)}50%{transform:scaleY(1)}}
+@keyframes malvo-wave{0%,100%{transform:scaleY(.18);opacity:.55}50%{transform:scaleY(1);opacity:1}}
+button,a,.btn,.tab,.primary{transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease,filter .2s ease}
+button:hover,a:hover,.btn:hover,.tab:hover,.primary:hover{filter:brightness(1.13);text-shadow:0 0 10px rgba(88,207,255,.22)}
+button:hover,.btn:hover,.tab:hover,.primary:hover{transform:translateY(-2px);box-shadow:0 8px 26px rgba(66,179,255,.16),0 0 0 1px rgba(139,117,255,.18)}
+a:hover{color:#8ce8ff}
+.panel,.card,.player,.application,.wish,.official-server,.team-card,.channel-card{animation:malvo-glow-pulse 7s ease-in-out infinite}
+.malvo-equalizer{height:24px;display:flex;align-items:center;justify-content:center;gap:4px;margin:10px 0 2px;color:#63dcff}
+.malvo-equalizer span{display:block;width:4px;height:100%;border-radius:8px;background:linear-gradient(180deg,#b79aff,#55dcff);transform:scaleY(.2);animation:malvo-eq .8s ease-in-out infinite;animation-play-state:paused;box-shadow:0 0 9px rgba(75,210,255,.5)}
+.malvo-equalizer span:nth-child(3n){animation-duration:.58s}.malvo-equalizer span:nth-child(3n+1){animation-duration:1.02s}.malvo-equalizer span:nth-child(4n){animation-delay:-.4s}
+.player.is-playing .malvo-equalizer span{animation-play-state:running}
+.malvo-waveform{height:26px;display:flex;align-items:center;justify-content:center;gap:3px;margin:7px auto 0;max-width:210px;opacity:.7}
+.malvo-waveform i{display:block;width:3px;height:100%;border-radius:6px;background:linear-gradient(180deg,#ae8cff,#4fdcff);transform:scaleY(.18);animation:malvo-wave .9s ease-in-out infinite;animation-play-state:paused}
+.is-playing .malvo-waveform i{animation-play-state:running}
+.malvo-waveform i:nth-child(4n){animation-delay:-.45s}.malvo-waveform i:nth-child(3n){animation-duration:.65s}
+@media(hover:none){button:hover,a:hover,.btn:hover,.tab:hover,.primary:hover{transform:none;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){.malvo-particles{display:none}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.malvo-loader,.malvo-transition{transition:none!important}}
+
 </style></head><body>
 <header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
 <main><div id="notice"></div>
@@ -595,7 +624,28 @@ async function revokeKey(id){try{await api('/api/admin/api-keys/'+id,{method:'DE
 async function audit(){let d=await api('/api/admin/audit');auditList.innerHTML=d.logs.map(x=>`<p>${x.created_at} · ${esc(x.actor)} · ${esc(x.action)} · ${esc(x.details||'')}</p>`).join('')||'Keine Einträge'}
 async function backup(){try{let r=await fetch('/api/admin/backup');if(!r.ok){let d=await r.json();throw Error(d.error||'Backup fehlgeschlagen')}let b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='malvo-backup.json';a.click();URL.revokeObjectURL(a.href)}catch(e){note(e.message)}}
 (async()=>{try{await token();let d=await api('/api/auth/me');if(d.authenticated&&d.is_admin)showApp();else if(d.authenticated)note('Dieses Konto hat keinen Admin-Zugriff.')}catch(e){note(e.message)}})();
-</script></body></html>"""
+</script>
+<script>
+(()=> {
+ const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const body=document.body;
+ const canvas=document.createElement('canvas');canvas.className='malvo-particles';canvas.setAttribute('aria-hidden','true');body.prepend(canvas);
+ const ctx=canvas.getContext('2d');
+ let w=0,h=0,raf=0,particles=[];
+ function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5);w=window.innerWidth;h=window.innerHeight;canvas.width=Math.floor(w*dpr);canvas.height=Math.floor(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);particles=Array.from({length:Math.min(38,Math.max(14,Math.floor(w/38)))},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.8+.5,vx:(Math.random()-.5)*.24,vy:(Math.random()-.5)*.22,a:Math.random()*.42+.12}));}
+ function draw(){ctx.clearRect(0,0,w,h);for(const p of particles){p.x+=p.vx;p.y+=p.vy;if(p.x<-5)p.x=w+5;if(p.x>w+5)p.x=-5;if(p.y<-5)p.y=h+5;if(p.y>h+5)p.y=-5;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba(104,207,255,'+p.a+')';ctx.shadowBlur=12;ctx.shadowColor='#6c8cff';ctx.fill();}ctx.shadowBlur=0;raf=requestAnimationFrame(draw);}
+ resize();window.addEventListener('resize',resize,{passive:true});if(!reduce&&ctx)draw();
+ const loader=document.createElement('div');loader.className='malvo-loader';loader.innerHTML='<div class="malvo-loader-inner"><div class="malvo-loader-mark"></div><div class="malvo-loader-name">MALVO.EU RADIO</div><div class="malvo-loader-sub">DEIN SOUND. DEIN MOMENT.</div></div>';body.append(loader);
+ const hide=()=>{loader.classList.add('is-hidden');setTimeout(()=>loader.remove(),350);};
+ if(document.readyState==='complete')setTimeout(hide,260);else window.addEventListener('load',()=>setTimeout(hide,180),{once:true});
+ window.addEventListener('pageshow',hide);
+ if(!reduce){document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==='_blank'||a.hasAttribute('download'))return;let u;try{u=new URL(a.href,location.href)}catch(_){return}if(u.origin!==location.origin||u.pathname===location.pathname&&u.search===location.search||u.hash&&u.pathname===location.pathname)return;e.preventDefault();const cover=document.createElement('div');cover.className='malvo-transition';cover.innerHTML='<div class="malvo-loader-inner"><div class="malvo-loader-mark"></div><div class="malvo-loader-name">MALVO.EU RADIO</div><div class="malvo-loader-sub">SEITENWECHSEL …</div></div>';body.append(cover);requestAnimationFrame(()=>cover.classList.remove('is-hidden'));setTimeout(()=>location.href=u.href,190);},{capture:true});}
+ document.querySelectorAll('.malvo-equalizer').forEach(el=>{if(!el.children.length)for(let i=0;i<18;i++)el.append(document.createElement('span'));});
+ const wave=document.querySelector('.malvo-waveform');if(wave&&!wave.children.length)for(let i=0;i<28;i++)wave.append(document.createElement('i'));
+})();
+</script>
+
+</body></html>"""
 
 
 @app.get("/admin")
@@ -1714,6 +1764,35 @@ input:focus, textarea:focus {
   min-height: 48px;
 }
 
+
+/* MALVO motion system */
+.malvo-particles{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.24;mix-blend-mode:screen}
+.malvo-loader,.malvo-transition{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:rgba(5,7,18,.97);backdrop-filter:blur(14px);transition:opacity .28s ease,visibility .28s ease}
+.malvo-loader.is-hidden,.malvo-transition.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+.malvo-loader-inner{text-align:center;color:#eef2ff;font:700 13px Arial,sans-serif;letter-spacing:.2em}
+.malvo-loader-mark{width:62px;height:62px;margin:0 auto 18px;border:3px solid rgba(89,210,255,.18);border-top-color:#45d7ff;border-right-color:#a18bff;border-radius:50%;box-shadow:0 0 24px rgba(69,215,255,.28);animation:malvo-spin .9s linear infinite}
+.malvo-loader-name{font-size:clamp(16px,3vw,22px);letter-spacing:.12em;text-shadow:0 0 18px rgba(82,205,255,.55)}
+.malvo-loader-sub{margin-top:8px;color:#9daaca;font-size:10px;letter-spacing:.25em}
+@keyframes malvo-spin{to{transform:rotate(360deg)}}
+@keyframes malvo-glow-pulse{0%,100%{box-shadow:0 0 0 rgba(68,207,255,0)}50%{box-shadow:0 0 24px rgba(68,207,255,.2)}}
+@keyframes malvo-eq{0%,100%{transform:scaleY(.22)}50%{transform:scaleY(1)}}
+@keyframes malvo-wave{0%,100%{transform:scaleY(.18);opacity:.55}50%{transform:scaleY(1);opacity:1}}
+button,a,.btn,.tab,.primary{transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease,filter .2s ease}
+button:hover,a:hover,.btn:hover,.tab:hover,.primary:hover{filter:brightness(1.13);text-shadow:0 0 10px rgba(88,207,255,.22)}
+button:hover,.btn:hover,.tab:hover,.primary:hover{transform:translateY(-2px);box-shadow:0 8px 26px rgba(66,179,255,.16),0 0 0 1px rgba(139,117,255,.18)}
+a:hover{color:#8ce8ff}
+.panel,.card,.player,.application,.wish,.official-server,.team-card,.channel-card{animation:malvo-glow-pulse 7s ease-in-out infinite}
+.malvo-equalizer{height:24px;display:flex;align-items:center;justify-content:center;gap:4px;margin:10px 0 2px;color:#63dcff}
+.malvo-equalizer span{display:block;width:4px;height:100%;border-radius:8px;background:linear-gradient(180deg,#b79aff,#55dcff);transform:scaleY(.2);animation:malvo-eq .8s ease-in-out infinite;animation-play-state:paused;box-shadow:0 0 9px rgba(75,210,255,.5)}
+.malvo-equalizer span:nth-child(3n){animation-duration:.58s}.malvo-equalizer span:nth-child(3n+1){animation-duration:1.02s}.malvo-equalizer span:nth-child(4n){animation-delay:-.4s}
+.player.is-playing .malvo-equalizer span{animation-play-state:running}
+.malvo-waveform{height:26px;display:flex;align-items:center;justify-content:center;gap:3px;margin:7px auto 0;max-width:210px;opacity:.7}
+.malvo-waveform i{display:block;width:3px;height:100%;border-radius:6px;background:linear-gradient(180deg,#ae8cff,#4fdcff);transform:scaleY(.18);animation:malvo-wave .9s ease-in-out infinite;animation-play-state:paused}
+.is-playing .malvo-waveform i{animation-play-state:running}
+.malvo-waveform i:nth-child(4n){animation-delay:-.45s}.malvo-waveform i:nth-child(3n){animation-duration:.65s}
+@media(hover:none){button:hover,a:hover,.btn:hover,.tab:hover,.primary:hover{transform:none;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){.malvo-particles{display:none}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.malvo-loader,.malvo-transition{transition:none!important}}
+
 </style>
 </head>
 <body>
@@ -1854,6 +1933,27 @@ async function logout(){try{await api('/api/dj/logout',{method:'POST',body:'{}'}
 async function changePassword(){try{await api('/api/dj/password',{method:'POST',body:JSON.stringify({old_password:$('oldPassword').value,new_password:$('newPassword').value})});$('oldPassword').value='';$('newPassword').value='';msg('Passwort erfolgreich geändert.')}catch(e){msg(e.message)}}
 (async()=>{try{await token();let r=await fetch('/api/dj/me');let d=await r.json();if(d.authenticated)show(d.dj)}catch(e){msg(e.message)}})();
 </script>
+
+<script>
+(()=> {
+ const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const body=document.body;
+ const canvas=document.createElement('canvas');canvas.className='malvo-particles';canvas.setAttribute('aria-hidden','true');body.prepend(canvas);
+ const ctx=canvas.getContext('2d');
+ let w=0,h=0,raf=0,particles=[];
+ function resize(){const dpr=Math.min(window.devicePixelRatio||1,1.5);w=window.innerWidth;h=window.innerHeight;canvas.width=Math.floor(w*dpr);canvas.height=Math.floor(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);particles=Array.from({length:Math.min(38,Math.max(14,Math.floor(w/38)))},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random()*1.8+.5,vx:(Math.random()-.5)*.24,vy:(Math.random()-.5)*.22,a:Math.random()*.42+.12}));}
+ function draw(){ctx.clearRect(0,0,w,h);for(const p of particles){p.x+=p.vx;p.y+=p.vy;if(p.x<-5)p.x=w+5;if(p.x>w+5)p.x=-5;if(p.y<-5)p.y=h+5;if(p.y>h+5)p.y=-5;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba(104,207,255,'+p.a+')';ctx.shadowBlur=12;ctx.shadowColor='#6c8cff';ctx.fill();}ctx.shadowBlur=0;raf=requestAnimationFrame(draw);}
+ resize();window.addEventListener('resize',resize,{passive:true});if(!reduce&&ctx)draw();
+ const loader=document.createElement('div');loader.className='malvo-loader';loader.innerHTML='<div class="malvo-loader-inner"><div class="malvo-loader-mark"></div><div class="malvo-loader-name">MALVO.EU RADIO</div><div class="malvo-loader-sub">DEIN SOUND. DEIN MOMENT.</div></div>';body.append(loader);
+ const hide=()=>{loader.classList.add('is-hidden');setTimeout(()=>loader.remove(),350);};
+ if(document.readyState==='complete')setTimeout(hide,260);else window.addEventListener('load',()=>setTimeout(hide,180),{once:true});
+ window.addEventListener('pageshow',hide);
+ if(!reduce){document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==='_blank'||a.hasAttribute('download'))return;let u;try{u=new URL(a.href,location.href)}catch(_){return}if(u.origin!==location.origin||u.pathname===location.pathname&&u.search===location.search||u.hash&&u.pathname===location.pathname)return;e.preventDefault();const cover=document.createElement('div');cover.className='malvo-transition';cover.innerHTML='<div class="malvo-loader-inner"><div class="malvo-loader-mark"></div><div class="malvo-loader-name">MALVO.EU RADIO</div><div class="malvo-loader-sub">SEITENWECHSEL …</div></div>';body.append(cover);requestAnimationFrame(()=>cover.classList.remove('is-hidden'));setTimeout(()=>location.href=u.href,190);},{capture:true});}
+ document.querySelectorAll('.malvo-equalizer').forEach(el=>{if(!el.children.length)for(let i=0;i<18;i++)el.append(document.createElement('span'));});
+ const wave=document.querySelector('.malvo-waveform');if(wave&&!wave.children.length)for(let i=0;i<28;i++)wave.append(document.createElement('i'));
+})();
+</script>
+
 </body>
 </html>"""
 
