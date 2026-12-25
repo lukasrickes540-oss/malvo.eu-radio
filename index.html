@@ -310,6 +310,23 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 </style>
 
 <style id="malvo-mdr-news-style">
+
+.malvo-traffic{margin:42px auto;max-width:1180px;padding:0 22px}
+.traffic-toolbar{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}
+.traffic-filter,.traffic-refresh{border:1px solid rgba(103,232,249,.25);border-radius:999px;padding:9px 15px;background:rgba(15,23,42,.8);color:#dbeafe;cursor:pointer;font-weight:700}
+.traffic-filter.active,.traffic-refresh:hover{background:linear-gradient(110deg,rgba(8,145,178,.3),rgba(124,58,237,.3));border-color:#67e8f9}
+.traffic-refresh{margin-left:auto;color:#67e8f9}
+.malvo-traffic-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.malvo-traffic-card{padding:17px;border:1px solid rgba(103,232,249,.18);border-radius:16px;background:linear-gradient(145deg,rgba(17,24,39,.94),rgba(30,27,75,.72))}
+.malvo-traffic-card h3{margin:8px 0;color:#f8fafc;font-size:16px}
+.malvo-traffic-card p{margin:6px 0 0;color:#cbd5e1;font-size:13px;line-height:1.5}
+.traffic-kind{display:inline-block;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;background:rgba(100,116,139,.2);color:#cbd5e1}
+.traffic-kind[data-kind="Unfall"]{background:rgba(239,68,68,.18);color:#fca5a5}
+.traffic-kind[data-kind="Stau"]{background:rgba(245,158,11,.18);color:#fcd34d}
+.traffic-kind[data-kind="Baustelle"]{background:rgba(59,130,246,.18);color:#93c5fd}
+.malvo-traffic-source{margin-top:14px;color:#94a3b8;font-size:12px;line-height:1.5}
+@media(max-width:680px){.malvo-traffic{padding:0 14px}.malvo-traffic-grid{grid-template-columns:1fr}.traffic-refresh{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.traffic-filter,.traffic-refresh{transition:none}}
 .malvo-news{margin:42px auto;max-width:1180px;padding:0 22px}
 .malvo-news-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .malvo-news-card{display:flex;flex-direction:column;gap:10px;padding:19px;border:1px solid rgba(103,232,249,.18);border-radius:18px;background:linear-gradient(145deg,rgba(17,24,39,.94),rgba(30,27,75,.72));box-shadow:0 10px 28px rgba(0,0,0,.18);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
@@ -340,7 +357,7 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <div class="snow" aria-hidden="true"></div>
 <div class="wrap" id="app">
 <header><div class="logo">malvo<span>.eu</span> radio</div>
-<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#news">News</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a><a href="#applications">DJ-Bewerbung</a><a href="#official-server">Server</a></nav></header>
+<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#news">News</a><a href="#traffic">Verkehr</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a><a href="#applications">DJ-Bewerbung</a><a href="#official-server">Server</a></nav></header>
 <div id="ann" role="status"></div>
 <div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
 <section class="newyear-countdown" aria-label="Countdown bis Neujahr">
@@ -390,6 +407,18 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
   <div class="sh"><h2 id="malvo-news-title">Welt-Nachrichten</h2><span>Aktuelle Meldungen · Quelle: MDR</span></div>
   <div id="malvo-news-list" class="malvo-news-grid" aria-live="polite"><div class="empty">Aktuelle Nachrichten werden geladen …</div></div>
   <p class="malvo-news-source">Nachrichtenübersicht von <a href="https://www.mdr.de/nachrichten/welt" target="_blank" rel="noopener noreferrer">MDR Welt</a>. Die vollständigen Berichte liest du direkt beim MDR.</p>
+</section>
+<section id="traffic" class="malvo-traffic" aria-labelledby="traffic-title">
+  <div class="sh"><h2 id="traffic-title">Verkehr aktuell</h2><span>Autobahnen · Quelle: Autobahn GmbH</span></div>
+  <div class="traffic-toolbar">
+    <button type="button" class="traffic-filter active" data-traffic-filter="Alle">Alle</button>
+    <button type="button" class="traffic-filter" data-traffic-filter="Stau">Stau</button>
+    <button type="button" class="traffic-filter" data-traffic-filter="Unfall">Unfälle</button>
+    <button type="button" class="traffic-filter" data-traffic-filter="Baustelle">Baustellen</button>
+    <button type="button" class="traffic-refresh" id="traffic-refresh">↻ Aktualisieren</button>
+  </div>
+  <div id="malvo-traffic-list" class="malvo-traffic-grid" aria-live="polite"><div class="empty">Aktuelle Verkehrsmeldungen werden geladen …</div></div>
+  <p class="malvo-traffic-source">Daten: Autobahn GmbH des Bundes · Aktualisierung etwa alle 3 Minuten. Es werden nur veröffentlichte Autobahnmeldungen angezeigt; keine Meldung bedeutet nicht automatisch freie Fahrt. Angaben ohne Gewähr.</p>
 </section>
 <section><form class="wish" id="wunsch" novalidate><h2 style="font-size:28px">Wunschliste</h2><p>Wünsch dir einen Song – der DJ sieht ihn live im Studio.</p>
 <label>Titel &amp; Interpret<input id="w1" type="text" maxlength="180" required autocomplete="off"></label>
@@ -846,5 +875,54 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 })();
 </script>
 
+<script id="malvo-live-traffic">
+(() => {
+  const list = document.getElementById('malvo-traffic-list');
+  if (!list) return;
+  const refresh = document.getElementById('traffic-refresh');
+  const filters = [...document.querySelectorAll('[data-traffic-filter]')];
+  let allItems = [], activeFilter = 'Alle';
+  const esc = value => String(value || '').replace(/[&<>"']/g, ch => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[ch]));
+  function render() {
+    const items = activeFilter === 'Alle' ? allItems : allItems.filter(item => item.type === activeFilter);
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">Momentan liegen keine passenden veröffentlichten Verkehrsmeldungen vor.</div>';
+      return;
+    }
+    list.innerHTML = items.slice(0, 60).map(item =>
+      '<article class="malvo-traffic-card"><span class="traffic-kind" data-kind="'+esc(item.type)+'">'+esc(item.type)+'</span>'+
+      '<h3>'+esc(item.road)+' · '+esc(item.title)+'</h3>'+
+      (item.subtitle ? '<p><b>'+esc(item.subtitle)+'</b></p>' : '')+
+      (item.description ? '<p>'+esc(item.description)+'</p>' : '')+
+      (item.start ? '<p class="traffic-time">Meldungsbeginn: '+esc(item.start)+'</p>' : '')+
+      '</article>'
+    ).join('');
+  }
+  async function loadTraffic() {
+    if (refresh) { refresh.disabled = true; refresh.textContent = 'Lädt …'; }
+    try {
+      const response = await fetch('/api/site/traffic', {cache:'no-store'});
+      if (!response.ok) throw new Error('Verkehrsdaten nicht erreichbar');
+      const data = await response.json();
+      allItems = Array.isArray(data.items) ? data.items : [];
+      render();
+    } catch (_) {
+      list.innerHTML = '<div class="empty">Verkehrsmeldungen sind gerade nicht erreichbar. Bitte später erneut versuchen.</div>';
+    } finally {
+      if (refresh) { refresh.disabled = false; refresh.textContent = '↻ Aktualisieren'; }
+    }
+  }
+  filters.forEach(button => button.addEventListener('click', () => {
+    activeFilter = button.dataset.trafficFilter || 'Alle';
+    filters.forEach(item => item.classList.toggle('active', item === button));
+    render();
+  }));
+  if (refresh) refresh.addEventListener('click', loadTraffic);
+  loadTraffic();
+  window.setInterval(loadTraffic, 180000);
+})();
+</script>
 </body>
 </html>
