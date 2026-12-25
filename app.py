@@ -31,10 +31,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "48ba472486b310340a01d86622dd376332d6048ebe0c6ec78b4cfd9910c76196").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -188,6 +188,7 @@ def init_db():
             """)
             ensure_column(cur, "support_tickets", "category", "VARCHAR(30) NOT NULL DEFAULT 'support'")
             ensure_column(cur, "support_tickets", "assigned_to", "VARCHAR(80) NULL")
+            ensure_column(cur, "support_tickets", "dj_account_id", "BIGINT NULL")
             cur.execute("UPDATE support_tickets SET category='dj_application', status='pending' WHERE subject LIKE 'DJ-Bewerbung:%' AND category='support'")
 
             cur.execute("""
@@ -744,7 +745,7 @@ async function applications(){
   '<button onclick="updateApplication('+a.id+')">Status speichern</button> <button class="danger" onclick="deleteTicket('+a.id+')">Bewerbung löschen</button></div>';
  }).join('')||'Noch keine DJ-Bewerbungen eingegangen.';
 }
-async function updateApplication(id){try{await api('/api/admin/applications/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('applicationStatus'+id).value})});await Promise.all([applications(),stats(),audit()]);note('Bewerbungsstatus gespeichert')}catch(e){note(e.message)}}
+async function updateApplication(id){try{const d=await api('/api/admin/applications/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('applicationStatus'+id).value})});if(d.dj_account){const credentials='MALVO.EU RADIO – DJ-Zugang\\nLogin: '+d.dj_account.username+'\\nStartpasswort: '+d.dj_account.password+'\\nDJ-Portal: '+d.dj_account.portal_url+'\\n\\nBitte nach dem ersten Login das Passwort ändern.';await navigator.clipboard.writeText(credentials).catch(()=>{});alert('DJ-Bewerbung angenommen! Das DJ-Konto wurde automatisch erstellt.\\n\\n'+credentials+'\\n\\nDie Zugangsdaten wurden – falls dein Browser es erlaubt – in die Zwischenablage kopiert.');}else if(d.account_exists){note('Bewerbung gespeichert. Für diese Bewerbung existiert bereits ein DJ-Konto.')}await Promise.all([applications(),stats(),audit()]);if(!d.dj_account&&!d.account_exists)note('Bewerbungsstatus gespeichert')}catch(e){note(e.message)}}
 async function toggleApplications(){try{const enabled=!window.djApplicationsEnabled;await api('/api/admin/applications/settings',{method:'POST',body:JSON.stringify({enabled})});await applications();await audit();note(enabled?'DJ-Bewerbungen geöffnet':'DJ-Bewerbungen geschlossen')}catch(e){note(e.message)}}
 async function deleteTicket(id){if(!confirm('Ticket #'+id+' wirklich endgültig löschen?'))return;try{await api('/api/admin/tickets/'+id,{method:'DELETE'});await Promise.all([tickets(),applications(),stats(),audit()]);note('Ticket gelöscht')}catch(e){note(e.message)}}
 async function deleteAllTickets(){if(!confirm('WIRKLICH ALLE Support-Tickets endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.'))return;try{const d=await api('/api/admin/tickets',{method:'DELETE',body:'{}'});await Promise.all([tickets(),stats()]);note((d.deleted||0)+' Tickets gelöscht')}catch(e){note(e.message)}}
@@ -2848,19 +2849,62 @@ def admin_update_application(application_id):
     status = str(json_body().get("status", "pending"))
     if status not in ("pending", "reviewing", "accepted", "rejected"):
         return jsonify(error="Ungültiger Bewerbungsstatus."), 400
+
+    created_account = None
+    account_exists = False
     with db() as conn:
         with conn.cursor() as cur:
+            cur.execute("""SELECT id,subject,message,dj_account_id
+                           FROM support_tickets
+                           WHERE id=%s AND category='dj_application'
+                           FOR UPDATE""", (application_id,))
+            application = cur.fetchone()
+            if not application:
+                return jsonify(error="DJ-Bewerbung nicht gefunden."), 404
+
+            dj_account_id = application.get("dj_account_id")
+            if status == "accepted":
+                if dj_account_id:
+                    cur.execute("SELECT id FROM dj_accounts WHERE id=%s", (dj_account_id,))
+                    account_exists = bool(cur.fetchone())
+                if not account_exists:
+                    subject = str(application.get("subject") or "")
+                    details = str(application.get("message") or "")
+                    applicant_name = subject.partition(":")[2].strip()
+                    music_style = ""
+                    for line in details.splitlines():
+                        key, separator, value = line.partition(":")
+                        if separator and key.strip().lower() == "name":
+                            applicant_name = value.strip() or applicant_name
+                        elif separator and key.strip().lower() in ("musikrichtung", "music_style"):
+                            music_style = value.strip()
+                    applicant_name = (applicant_name or f"DJ {application_id}")[:120]
+                    username = f"malvo_dj_{application_id}"
+                    temporary_password = secrets.token_urlsafe(18)
+                    cur.execute(
+                        """INSERT INTO dj_accounts
+                           (username,display_name,full_name,email,music_style,password_hash)
+                           VALUES (%s,%s,%s,'',%s,%s)""",
+                        (username, applicant_name, applicant_name, music_style[:160],
+                         password_hasher.hash(temporary_password))
+                    )
+                    dj_account_id = cur.lastrowid
+                    cur.execute("UPDATE support_tickets SET dj_account_id=%s WHERE id=%s",
+                                (dj_account_id, application_id))
+                    created_account = {
+                        "username": username,
+                        "password": temporary_password,
+                        "display_name": applicant_name,
+                        "portal_url": "https://malvo-eu-radio.ethiodeploy.app/dj"
+                    }
+
             cur.execute("UPDATE support_tickets SET status=%s WHERE id=%s AND category='dj_application'",
                         (status, application_id))
-            changed = cur.rowcount
-    if not changed:
-        with db() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT id FROM support_tickets WHERE id=%s AND category='dj_application'", (application_id,))
-                if not cur.fetchone():
-                    return jsonify(error="DJ-Bewerbung nicht gefunden."), 404
-    audit(current_user(), "dj_application_updated", f"Bewerbung #{application_id}: {status}")
-    return jsonify(ok=True)
+
+    audit(current_user(), "dj_application_updated",
+          f"Bewerbung #{application_id}: {status}" +
+          (f", DJ-Konto erstellt (ID {dj_account_id})" if created_account else ""))
+    return jsonify(ok=True, dj_account=created_account, account_exists=account_exists)
 
 
 @app.get("/api/admin/api-keys")
