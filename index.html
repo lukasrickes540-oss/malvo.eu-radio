@@ -110,6 +110,18 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 .wish p{margin:0;color:var(--soft);font-size:15px;line-height:1.5}.wish label{font-size:14px;color:var(--soft);display:flex;flex-direction:column;gap:6px}
 .wish input[type=text]{height:48px;padding:0 16px;border-radius:12px;border:1px solid #3a4262;background:var(--bg);color:var(--text);font-size:16px}
 .wish button{height:48px;border:0;border-radius:12px;background:linear-gradient(100deg,#b93e4e,#d5a84e);color:#fff;font-size:16px;font-weight:700}.wish button:disabled{opacity:.6}
+.application{width:100%;max-width:760px;margin:0 auto;background:linear-gradient(145deg,var(--card),color-mix(in srgb,var(--card) 78%,#273c68));border:1px solid var(--line);border-radius:20px;padding:clamp(22px,4vw,34px);display:flex;flex-direction:column;gap:16px;box-shadow:0 16px 42px #0003}
+.application .app-tag{color:var(--cyan);font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.application h2{font-size:clamp(25px,4vw,34px)}
+.application p{margin:0;color:var(--soft);line-height:1.6}
+.application-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.application label{display:flex;flex-direction:column;gap:7px;color:var(--soft);font-size:14px}
+.application input,.application textarea{width:100%;min-width:0;padding:13px 14px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--text);font:inherit}
+.application textarea{min-height:100px;resize:vertical}
+.application button{min-height:48px;border:0;border-radius:12px;background:linear-gradient(100deg,var(--green),var(--cyan));color:#08130f;font-size:16px;font-weight:700}
+.application button:disabled{opacity:.6;cursor:wait}
+#application-msg{min-height:20px;font-size:14px}
+@media(max-width:620px){.application-grid{grid-template-columns:1fr}}
 #msg{font-size:14px;min-height:20px}.ok{color:var(--cyan)}.err{color:#ff7a90}
 #ann{display:none;padding:12px 18px;border:1px solid var(--cyan);border-radius:12px;background:var(--card);color:var(--soft)}
 
@@ -239,7 +251,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
 <div class="snow" aria-hidden="true"></div>
 <div class="wrap" id="app">
 <header><div class="logo">malvo<span>.eu</span> radio</div>
-<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a><a href="#official-server">Server</a></nav></header>
+<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a><a href="#applications">DJ-Bewerbung</a><a href="#official-server">Server</a></nav></header>
 <div id="ann" role="status"></div>
 <div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
 <section class="newyear-countdown" aria-label="Countdown bis Neujahr">
@@ -277,6 +289,23 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
 <label>Titel &amp; Interpret<input id="w1" type="text" maxlength="180" required autocomplete="off"></label>
 <label>Dein Name<input id="w2" type="text" maxlength="100" autocomplete="nickname"></label>
 <button type="submit" id="wbtn">Wunsch senden</button><div id="msg" role="status"></div></form></section>
+<section id="applications" aria-labelledby="application-title">
+<form class="application" id="dj-application" novalidate>
+ <div class="app-tag">✦ Werde Teil unseres Teams</div>
+ <h2 id="application-title">DJ-Bewerbung</h2>
+ <p>Du liebst Musik und möchtest bei MALVO.EU RADIO auflegen? Dann bewirb dich als DJ. Fülle das Formular aus – unser Team meldet sich bei dir.</p>
+ <div class="application-grid">
+  <label>Dein Name<input id="app-name" name="name" type="text" maxlength="120" autocomplete="name" required placeholder="Vor- und Nachname"></label>
+  <label>Deine E-Mail-Adresse<input id="app-email" name="email" type="email" maxlength="190" autocomplete="email" required placeholder="name@example.com"></label>
+  <label>Deine Musikrichtung<input id="app-style" name="music_style" type="text" maxlength="160" required placeholder="z. B. EDM, Charts, Techno"></label>
+  <label>Wann kannst du senden?<input id="app-availability" name="availability" type="text" maxlength="500" placeholder="z. B. abends oder am Wochenende"></label>
+ </div>
+ <label>Hast du schon DJ-Erfahrung?<textarea id="app-experience" name="experience" maxlength="1000" placeholder="Erzähl uns kurz von deiner Erfahrung …"></textarea></label>
+ <label>Deine Nachricht an uns<textarea id="app-message" name="message" maxlength="3000" placeholder="Warum möchtest du bei MALVO.EU RADIO mitmachen?"></textarea></label>
+ <button type="submit" id="application-submit">Bewerbung absenden</button>
+ <div id="application-msg" role="status" aria-live="polite"></div>
+</form>
+</section>
 <section class="official-server" id="official-server" aria-labelledby="official-server-title"><div class="server-tag">✦ Offizielle Community</div><h2 id="official-server-title">MALVO.EU RADIO – Offizieller Server</h2><p>Triff die Community, tausche dich mit anderen aus und bleib über MALVO.EU RADIO auf dem Laufenden. Wir freuen uns auf dich!</p><a class="server-join" href="https://malvo.eu/i/radio" target="_blank" rel="noopener noreferrer">✦ Jetzt dem Server beitreten</a></section>
 <footer class="site-footer"><span>🎄 Frohe Weihnachten · © MALVO.EU RADIO</span><div class="footer-links"><a href="/impressum">Impressum</a></div></footer>
 </div>
@@ -453,6 +482,31 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   async function loadAnn() {
     try { const d = await (await fetch('/api/site/public-settings')).json(); if (d.announcement) { $('ann').textContent = d.announcement; $('ann').style.display = 'block'; } } catch (e) {}
   }
+  $('dj-application').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = $('application-msg'), button = $('application-submit');
+    const payload = {
+      name: $('app-name').value.trim(),
+      email: $('app-email').value.trim(),
+      music_style: $('app-style').value.trim(),
+      availability: $('app-availability').value.trim(),
+      experience: $('app-experience').value.trim(),
+      message: $('app-message').value.trim()
+    };
+    if (payload.name.length < 2 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email) || payload.music_style.length < 2) {
+      msg.className = 'err'; msg.textContent = 'Bitte Name, gültige E-Mail-Adresse und Musikrichtung ausfüllen.'; return;
+    }
+    button.disabled = true; msg.className = ''; msg.textContent = 'Bewerbung wird gesendet …';
+    try {
+      const r = await fetch('/api/site/dj-application', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 429) throw new Error('Zu viele Bewerbungen. Bitte versuche es später erneut.');
+      if (!r.ok) throw new Error(data.error || 'Bewerbung konnte nicht gesendet werden.');
+      msg.className = 'ok'; msg.textContent = 'Vielen Dank! Deine DJ-Bewerbung ist bei MALVO.EU RADIO eingegangen.';
+      $('dj-application').reset();
+    } catch (err) { msg.className = 'err'; msg.textContent = err.message; }
+    button.disabled = false;
+  });
   $('wunsch').addEventListener('submit', async e => {
     e.preventDefault(); const m = $('msg'), t = $('w1').value.trim();
     if (t.length < 2) { m.className = 'err'; m.textContent = 'Bitte Titel & Interpret angeben.'; return; }
