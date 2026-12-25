@@ -1828,6 +1828,27 @@ a:hover{color:#8ce8ff}
 @media(hover:none){button:hover,a:hover,.btn:hover,.tab:hover,.primary:hover{transform:none;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.malvo-particles{display:none}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.malvo-loader,.malvo-transition{transition:none!important}}
 
+/* DJ Portal dashboard refresh */
+main{max-width:1180px;padding-top:34px}
+#portal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+#portal>.card{margin:0;min-width:0}
+#portal>.card:first-child,#djSchedulePanel,#portal>.card.links{grid-column:1/-1}
+#portal>.card:first-child{background:linear-gradient(125deg,rgba(26,37,77,.96),rgba(22,18,49,.96));border-color:rgba(95,177,255,.25)}
+#portal .info-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#portal .info-item{min-width:0}
+.dj-section-kicker{font-size:.68rem;letter-spacing:.2em;color:#7e9cff;font-weight:800;margin-bottom:8px}
+.dj-player-row{display:flex;align-items:center;gap:16px;padding:17px;border-radius:16px;background:linear-gradient(110deg,rgba(31,53,92,.62),rgba(54,34,91,.42));border:1px solid rgba(112,154,255,.22)}
+.dj-play-button{width:54px;height:54px;border-radius:50%;font-size:20px;flex:none;background:linear-gradient(135deg,#35d9ff,#8b70ff);box-shadow:0 0 24px rgba(77,169,255,.28)}
+.dj-player-meta{display:flex;flex-direction:column;gap:3px;min-width:0}.dj-player-meta span{color:var(--mute);font-size:.8rem}
+.dj-equalizer{margin-left:auto;height:32px;display:flex;align-items:center;gap:4px}.dj-equalizer i{display:block;width:4px;height:30%;border-radius:8px;background:linear-gradient(#b38cff,#45d9ff)}.dj-equalizer i:nth-child(2){height:65%}.dj-equalizer i:nth-child(3){height:90%}.dj-equalizer i:nth-child(4){height:48%}
+#djPlayerPanel.is-playing .dj-equalizer i{animation:malvo-eq .65s ease-in-out infinite}#djPlayerPanel.is-playing .dj-equalizer i:nth-child(2){animation-delay:-.3s}#djPlayerPanel.is-playing .dj-equalizer i:nth-child(3){animation-delay:-.5s}
+.dj-live-top{display:flex;align-items:center;justify-content:space-between;gap:12px}.dj-live-top h3{margin-bottom:0}.dj-live-badge{font-size:.68rem;letter-spacing:.12em;font-weight:800;border:1px solid rgba(151,160,185,.3);border-radius:999px;padding:6px 11px;color:#aab3c9;background:rgba(120,130,160,.08)}
+#djLivePanel.is-live .dj-live-badge{color:#5dffb0;border-color:rgba(93,255,176,.38);background:rgba(93,255,176,.09);box-shadow:0 0 18px rgba(93,255,176,.12)}
+.dj-live-title-info{font-size:1.15rem;font-weight:700;margin:16px 0 10px;color:#e7eaff}
+#djWishPanel{border-color:rgba(139,112,255,.24)}
+#djWishToggle{background:linear-gradient(110deg,#5b82ff,#936bff)}
+@media(max-width:720px){main{padding:18px 13px 42px}#portal{grid-template-columns:1fr;gap:13px}#portal>.card:first-child,#djSchedulePanel,#portal>.card.links{grid-column:auto}#portal .info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:18px}.portal-head{align-items:flex-start;gap:12px}.dj-player-row{padding:13px}}
+
 </style>
 </head>
 <body>
@@ -1886,8 +1907,21 @@ a:hover{color:#8ce8ff}
       <button id="djWishToggle" type="button" onclick="toggleDJWishbox()">Wunschbox …</button>
     </div>
 
+    <div class="card" id="djPlayerPanel">
+      <div class="dj-section-kicker">MALVO.EU RADIO · PLAYER</div>
+      <h3>🎶 Radio-Stream</h3>
+      <p class="sub">Höre den MALVO.EU RADIO-Stream direkt in deinem DJ-Portal.</p>
+      <div class="dj-player-row">
+        <button id="djStreamButton" class="dj-play-button" type="button" onclick="toggleDJStream()">▶</button>
+        <div class="dj-player-meta"><strong id="djStreamState">Stream bereit</strong><span>laut.fm · vexorahost</span></div>
+        <div class="dj-equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <audio id="djStream" preload="none" src="https://stream.laut.fm/vexorahost"></audio>
+    </div>
+
     <div class="card" id="djLivePanel">
-      <h3>🔴 Mein Live-Status</h3>
+      <div class="dj-live-top"><div><div class="dj-section-kicker">STUDIOSTATUS</div><h3>🔴 Mein Live-Status</h3></div><span id="djLiveBadge" class="dj-live-badge">OFF AIR</span></div>
+      <div id="djLiveTitleInfo" class="dj-live-title-info">Aktuell keine Live-Sendung</div>
       <p class="sub">Mit „LIVE GEHEN“ wird dein Sendestatus auf der MALVO-Startseite angezeigt. Der Knopf startet nicht selbst den Audiostream.</p>
       <label for="djLiveTitle">Sendungsname (optional)</label>
       <input id="djLiveTitle" maxlength="180" placeholder="z. B. MALVO Nightmix">
@@ -1984,7 +2018,10 @@ async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('B
 async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
 async function loadDJWishbox(){try{const d=await api('/api/dj/wishlist');$('djWishState').textContent=d.enabled?'Die Wunschbox ist geöffnet. Besucher können Wünsche senden.':'Die Wunschbox ist geschlossen. Besucher können keine Wünsche senden.';$('djWishToggle').textContent=d.enabled?'🔴 Wunschbox ausschalten':'🟢 Wunschbox einschalten';}catch(e){$('djWishState').textContent=e.message;$('djWishToggle').disabled=true}}
 async function toggleDJWishbox(){const b=$('djWishToggle');b.disabled=true;try{const current=await api('/api/dj/wishlist');const d=await api('/api/dj/wishlist',{method:'POST',body:JSON.stringify({enabled:!current.enabled})});await loadDJWishbox();msg(d.enabled?'Wunschbox wurde geöffnet.':'Wunschbox wurde geschlossen.')}catch(e){msg(e.message)}finally{b.disabled=false}}
-async function loadDJLiveStatus(){try{const d=await api('/api/dj/live');$('djLiveState').textContent=d.is_mine?'Du bist aktuell LIVE.':d.is_live?'Aktuell sendet '+(d.dj_name||'ein anderer DJ')+'.':'Du bist aktuell nicht live.';$('djLiveStart').hidden=!!d.is_live;$('djLiveEnd').hidden=!d.is_mine;$('djLiveTitle').disabled=!!d.is_live&&!d.is_mine;}catch(e){$('djLiveState').textContent=e.message}}
+async function toggleDJStream(){const audio=$('djStream'),button=$('djStreamButton');if(audio.paused){button.disabled=true;$('djStreamState').textContent='Verbinde mit dem Stream …';try{await audio.play();button.textContent='Ⅱ';$('djStreamState').textContent='Stream läuft';$('djPlayerPanel').classList.add('is-playing')}catch(e){$('djStreamState').textContent='Stream konnte nicht gestartet werden. Bitte erneut versuchen.';msg('Der Stream konnte nicht gestartet werden.')}finally{button.disabled=false}}else{audio.pause();audio.src='https://stream.laut.fm/vexorahost';button.textContent='▶';$('djStreamState').textContent='Stream pausiert';$('djPlayerPanel').classList.remove('is-playing')}}
+$('djStream').addEventListener('playing',()=>{$('djStreamState').textContent='Stream läuft'});
+$('djStream').addEventListener('error',()=>{$('djStreamState').textContent='Stream momentan nicht erreichbar';$('djStreamButton').textContent='▶'});
+async function loadDJLiveStatus(){try{const d=await api('/api/dj/live');$('djLiveState').textContent=d.is_mine?'Du bist aktuell LIVE.':d.is_live?'Aktuell sendet '+(d.dj_name||'ein anderer DJ')+'.':'Du bist aktuell nicht live.';$('djLiveStart').hidden=!!d.is_live;$('djLiveEnd').hidden=!d.is_mine;$('djLiveTitle').disabled=!!d.is_live&&!d.is_mine;$('djLivePanel').classList.toggle('is-live',!!d.is_live);$('djLiveBadge').textContent=d.is_live?'ON AIR':'OFF AIR';$('djLiveTitleInfo').textContent=d.is_live?(d.title||'Live-Sendung'):'Aktuell keine Live-Sendung';}catch(e){$('djLiveState').textContent=e.message}}
 async function startDJLive(){try{await api('/api/dj/live',{method:'POST',body:JSON.stringify({title:$('djLiveTitle').value})});await loadDJLiveStatus();msg('Dein LIVE-Status ist jetzt auf der Website sichtbar.')}catch(e){msg(e.message)}}
 async function stopDJLive(){try{await api('/api/dj/live/end',{method:'POST',body:'{}'});await loadDJLiveStatus();msg('Dein LIVE-Status wurde beendet.')}catch(e){msg(e.message)}}
 async function createDJShow(){try{const title=$('djShowTitle').value.trim(),starts=$('djShowStart').value,ends=$('djShowEnd').value;if(!title||!starts||!ends)throw Error('Bitte Name, Beginn und Ende ausfüllen.');await api('/api/dj/schedule',{method:'POST',body:JSON.stringify({title,starts_at:starts,ends_at:ends,description:$('djShowDescription').value})});$('djShowTitle').value='';$('djShowStart').value='';$('djShowEnd').value='';$('djShowDescription').value='';await loadDJSchedule();msg('Deine Sendung wurde in den Sendeplan eingetragen.')}catch(e){msg(e.message)}}
