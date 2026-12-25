@@ -247,6 +247,7 @@ def init_db():
                     label VARCHAR(80) NOT NULL DEFAULT '',
                     code_hash VARCHAR(255) NOT NULL,
                     issued_to VARCHAR(120) NOT NULL DEFAULT '',
+                    role VARCHAR(40) NOT NULL DEFAULT 'Teammitglied',
                     active TINYINT(1) NOT NULL DEFAULT 1,
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     last_used_at TIMESTAMP NULL,
@@ -285,6 +286,8 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             ensure_column(cur, "team_access_codes", "issued_to", "VARCHAR(120) NOT NULL DEFAULT ''")
+            ensure_column(cur, "team_access_codes", "role", "VARCHAR(40) NOT NULL DEFAULT 'Teammitglied'")
+            cur.execute("""CREATE TABLE IF NOT EXISTS team_online_peers (peer_id VARCHAR(64) PRIMARY KEY, display_name VARCHAR(120) NOT NULL, role VARCHAR(40) NOT NULL DEFAULT 'Teammitglied', last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_team_online_seen (last_seen)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
             # Codes aus Env übernehmen (nur wenn noch keine existieren)
             cur.execute("SELECT COUNT(*) AS n FROM team_access_codes")
             if cur.fetchone()["n"] == 0 and TEAM_ACCESS_CODES_RAW:
@@ -630,12 +633,15 @@ def team_access_status():
 def team_unlock():
     data = json_body()
     code = str(data.get("code", "")).strip()
+    role = str(data.get("role", "Teammitglied")).strip()
+    if role not in ("Admin", "Moderator", "DJ", "Teammitglied"):
+        return jsonify(error="Ungültige Team-Rolle."), 400
     if len(code) < 6 or len(code) > 200:
         return jsonify(error="Ungültiger Zugangscode."), 400
     matched = None
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id, label, code_hash FROM team_access_codes WHERE active=1")
+            cur.execute("SELECT id, label, code_hash, role FROM team_access_codes WHERE active=1")
             rows = cur.fetchall()
             for row in rows:
                 try:
@@ -651,16 +657,18 @@ def team_unlock():
     session["team_access"] = True
     session["team_access_label"] = matched["label"]
     session["team_access_id"] = matched["id"]
+    session["team_role"] = matched.get("role") or "Teammitglied"
     session["team_peer_id"] = secrets.token_urlsafe(24)
     session["team_csrf"] = secrets.token_urlsafe(32)
     audit("team", "team_unlock", f"Code '{matched['label']}' (ID {matched['id']})")
-    return jsonify(ok=True, label=matched["label"], csrf=session["team_csrf"])
+    return jsonify(ok=True, label=matched["label"], role=session["team_role"], csrf=session["team_csrf"])
 
 
 @app.post("/api/team/lock")
 def team_lock():
     session.pop("team_access", None)
     session.pop("team_access_label", None)
+    session.pop("team_role", None)
     peer_id = session.pop("team_peer_id", None)
     session.pop("team_csrf", None)
     session.pop("team_access_id", None)
@@ -668,6 +676,7 @@ def team_lock():
         with db() as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
+            cur.execute("DELETE FROM team_online_peers WHERE peer_id=%s", (peer_id,))
                 cur.execute("DELETE FROM team_voice_signals WHERE to_peer=%s OR from_peer=%s", (peer_id, peer_id))
     return jsonify(ok=True)
 
@@ -803,6 +812,23 @@ def team_chat_send():
     return jsonify(ok=True, id=message_id), 201
 
 
+@app.post("/api/team/presence")
+@team_session_required
+@team_csrf_required
+@limiter.limit("12 per minute")
+def team_presence_heartbeat():
+    peer_id = session["team_peer_id"]
+    label = str(session.get("team_access_label") or "Team").strip()[:120]
+    role = str(session.get("team_role") or "Teammitglied")[:40]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO team_online_peers (peer_id,display_name,role,last_seen) VALUES (%s,%s,%s,NOW()) ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),role=VALUES(role),last_seen=NOW()""", (peer_id,label,role))
+            cur.execute("DELETE FROM team_online_peers WHERE last_seen < DATE_SUB(NOW(), INTERVAL 45 SECOND)")
+            cur.execute("SELECT peer_id,display_name,role FROM team_online_peers WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 30 SECOND) ORDER BY display_name ASC")
+            peers = cur.fetchall()
+    return jsonify(peers=peers, peer_id=peer_id)
+
+
 @app.post("/api/team/voice/heartbeat")
 @team_session_required
 @team_csrf_required
@@ -899,7 +925,7 @@ def team_members_protected():
                                    CASE WHEN profile_image IS NOT NULL THEN CONCAT('/api/site/djs/',id,'/avatar') ELSE NULL END AS avatar_url
                            FROM dj_accounts WHERE active=1 ORDER BY display_name ASC LIMIT 100""")
             rows = cur.fetchall()
-    return jsonify(djs=rows, access_label=session.get("team_access_label", ""))
+    return jsonify(djs=rows, access_label=session.get("team_access_label", ""), role=session.get("team_role", "Teammitglied"))
 
 
 # Admin: Team-Codes verwalten
@@ -908,7 +934,7 @@ def team_members_protected():
 def admin_list_team_codes():
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id,label,issued_to,active,created_at,last_used_at
+            cur.execute("""SELECT id,label,issued_to,role,active,created_at,last_used_at
                            FROM team_access_codes ORDER BY id DESC""")
             rows = cur.fetchall()
     for row in rows:
@@ -930,8 +956,8 @@ def admin_create_team_code():
     with db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO team_access_codes (label, code_hash, active) VALUES (%s,%s,1)",
-                (label, password_hasher.hash(code))
+                "INSERT INTO team_access_codes (label, code_hash, role, active) VALUES (%s,%s,%s,1)",
+                (label, password_hasher.hash(code), role)
             )
             code_id = cur.lastrowid
     audit(current_user(), "team_code_created", f"{label} (ID {code_id})")
@@ -942,7 +968,19 @@ def admin_create_team_code():
 @admin_required
 @csrf_required
 def admin_toggle_team_code(code_id):
-    active = 1 if json_body().get("active") else 0
+    data = json_body()
+    if "role" in data:
+        role = str(data.get("role", "")).strip()
+        if role not in ("Admin", "Moderator", "DJ", "Teammitglied"):
+            return jsonify(error="Ungültige Team-Rolle."), 400
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE team_access_codes SET role=%s WHERE id=%s", (role, code_id))
+                if not cur.rowcount:
+                    return jsonify(error="Code nicht gefunden."), 404
+        audit(current_user(), "team_role_updated", f"Team-Code {code_id}: {role}")
+        return jsonify(ok=True, role=role)
+    active = 1 if data.get("active") else 0
     with db() as conn:
         with conn.cursor() as cur:
             cur.execute("UPDATE team_access_codes SET active=%s WHERE id=%s", (active, code_id))
