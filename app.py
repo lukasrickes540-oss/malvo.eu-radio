@@ -699,7 +699,7 @@ def admin_dashboard():
 
 @app.before_request
 def maintenance_gate():
-    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin", "/team") or request.path.startswith("/api/team/") or request.path.startswith("/api/bot/"):
+    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin", "/team") or request.path.startswith("/api/team/"):
         return None
     if request.path.startswith("/api/admin/") and session.get("moderator") == ADMIN_USERNAME:
         return None
