@@ -41,7 +41,6 @@ APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 # Beispiel: TEAM_ACCESS_CODES=studio:Geheim123,gast:GastCode99
 TEAM_ACCESS_CODES_RAW = os.environ.get("TEAM_ACCESS_CODES", "").strip()
 TEAM_SESSION_HOURS = max(1, min(168, int(os.environ.get("TEAM_SESSION_HOURS", "12") or "12")))
-RADIO_PUBLIC_URL = os.environ.get("RADIO_PUBLIC_URL", "https://malvo-eu-radio.ethiodeploy.app").rstrip("/")
 
 
 if not SECRET_KEY:
@@ -776,81 +775,6 @@ def team_lock():
                 cur.execute("DELETE FROM team_voice_signals WHERE to_peer=%s OR from_peer=%s", (peer_id, peer_id))
     return jsonify(ok=True)
 
-
-
-def bot_api_authorized():
-    """Authorization: Bearer <TEAM_BOT_API_KEY> oder X-Malvo-Bot-Key."""
-    if not TEAM_BOT_API_KEY or len(TEAM_BOT_API_KEY) < 24:
-        return False
-    auth = request.headers.get("Authorization", "")
-    header_key = request.headers.get("X-Malvo-Bot-Key", "")
-    token = ""
-    if auth.lower().startswith("bearer "):
-        token = auth[7:].strip()
-    elif header_key:
-        token = header_key.strip()
-    return bool(token and secrets.compare_digest(token, TEAM_BOT_API_KEY))
-
-
-@app.post("/api/bot/team-codes")
-@limiter.limit("30 per hour")
-def bot_issue_team_code():
-    """
-    Bot-Endpoint: erzeugt einen individuellen Team-Zugangscode.
-    Auth: Authorization: Bearer <TEAM_BOT_API_KEY>
-    Body: { "label": "DJ Max", "user_id": "malvo-user-id" }
-    Antwort enthält den Klartext-Code genau einmal.
-    """
-    if not bot_api_authorized():
-        return jsonify(error="Nicht autorisiert."), 401
-    data = json_body()
-    label = str(data.get("label", "Team")).strip()[:80] or "Team"
-    issued_to = str(data.get("user_id", data.get("issued_to", ""))).strip()[:120]
-    # Starker einmaliger Code (ohne leicht verwechselbare Zeichen)
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    raw = "".join(secrets.choice(alphabet) for _ in range(10))
-    code = f"MALVO-{raw[:5]}-{raw[5:]}"
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO team_access_codes (label, code_hash, issued_to, active) VALUES (%s,%s,%s,1)",
-                (label, password_hasher.hash(code), issued_to)
-            )
-            code_id = cur.lastrowid
-    audit("bot", "team_code_issued", f"{label} → {issued_to or '—'} (ID {code_id})")
-    return jsonify(
-        ok=True,
-        id=code_id,
-        label=label,
-        code=code,
-        portal_url=f"{RADIO_PUBLIC_URL}/team",
-        message=(
-            f"🎧 Dein Zugang zum MALVO.EU RADIO Team-Portal\n\n"
-            f"Link: {RADIO_PUBLIC_URL}/team\n"
-            f"Code: {code}\n\n"
-            f"Bitte den Code privat halten. Bei Fragen melde dich beim Radio-Team."
-        )
-    ), 201
-
-
-@app.post("/api/bot/team-codes/revoke")
-@limiter.limit("30 per hour")
-def bot_revoke_team_codes():
-    """Bot kann Codes eines Users deaktivieren. Body: { "user_id": "..." }"""
-    if not bot_api_authorized():
-        return jsonify(error="Nicht autorisiert."), 401
-    user_id = str(json_body().get("user_id", "")).strip()[:120]
-    if not user_id:
-        return jsonify(error="user_id fehlt."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE team_access_codes SET active=0 WHERE issued_to=%s AND active=1",
-                (user_id,)
-            )
-            changed = cur.rowcount
-    audit("bot", "team_codes_revoked", f"user {user_id}: {changed}")
-    return jsonify(ok=True, revoked=changed)
 
 
 def team_session_required(fn):
