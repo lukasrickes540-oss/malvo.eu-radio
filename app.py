@@ -628,11 +628,11 @@ async function applications(){
  applicationList.innerHTML=d.applications.map(function(a){
   return '<div class="panel"><b>#'+a.id+' – '+esc(a.subject)+'</b><p style="white-space:pre-wrap">'+esc(a.message)+'</p><small>'+esc(a.created_by)+' · '+esc(a.created_at)+'</small>'+
   '<label>Bewerbungsstatus</label><select id="applicationStatus'+a.id+'"><option value="pending" '+(a.status==='pending'?'selected':'')+'>Neu</option><option value="reviewing" '+(a.status==='reviewing'?'selected':'')+'>Wird geprüft</option><option value="accepted" '+(a.status==='accepted'?'selected':'')+'>Angenommen</option><option value="rejected" '+(a.status==='rejected'?'selected':'')+'>Abgelehnt</option></select> '+
-  '<button onclick="updateApplication('+a.id+')">Status speichern</button></div>';
+  '<button onclick="updateApplication('+a.id+')">Status speichern</button> <button class="danger" onclick="deleteTicket('+a.id+')">Bewerbung löschen</button></div>';
  }).join('')||'Noch keine DJ-Bewerbungen eingegangen.';
 }
 async function updateApplication(id){try{await api('/api/admin/applications/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('applicationStatus'+id).value})});await Promise.all([applications(),stats(),audit()]);note('Bewerbungsstatus gespeichert')}catch(e){note(e.message)}}
-async function deleteTicket(id){if(!confirm('Ticket #'+id+' wirklich endgültig löschen?'))return;try{await api('/api/admin/tickets/'+id,{method:'DELETE'});await Promise.all([tickets(),stats()]);note('Ticket gelöscht')}catch(e){note(e.message)}}
+async function deleteTicket(id){if(!confirm('Ticket #'+id+' wirklich endgültig löschen?'))return;try{await api('/api/admin/tickets/'+id,{method:'DELETE'});await Promise.all([tickets(),applications(),stats(),audit()]);note('Ticket gelöscht')}catch(e){note(e.message)}}
 async function deleteAllTickets(){if(!confirm('WIRKLICH ALLE Support-Tickets endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.'))return;try{const d=await api('/api/admin/tickets',{method:'DELETE',body:'{}'});await Promise.all([tickets(),stats()]);note((d.deleted||0)+' Tickets gelöscht')}catch(e){note(e.message)}}
 async function updateTicket(id){try{await api('/api/admin/tickets/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('status'+id).value,staff_reply:document.getElementById('reply'+id).value,priority:document.getElementById('priority'+id).value,assigned_to:document.getElementById('assignee'+id).value})});await Promise.all([tickets(),stats(),audit()]);note('Ticket aktualisiert')}catch(e){note(e.message)}}
 async function website(){let d=await api('/api/admin/website');maintenance.value=d.maintenance_mode;maintenanceMessage.value=d.maintenance_message;announcement.value=d.announcement}
@@ -2350,7 +2350,11 @@ def admin_update_ticket(ticket_id):
                         (status, reply, priority, assigned_to, ticket_id))
             changed = cur.rowcount
     if not changed:
-        return jsonify(error="Ticket nicht gefunden."), 404
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM support_tickets WHERE id=%s AND category='support'", (ticket_id,))
+                if not cur.fetchone():
+                    return jsonify(error="Ticket nicht gefunden."), 404
     audit(current_user(), "support_ticket_updated", f"Ticket #{ticket_id}: {status}")
     return jsonify(ok=True)
 
