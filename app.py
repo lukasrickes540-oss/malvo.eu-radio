@@ -634,9 +634,6 @@ def team_access_status():
 def team_unlock():
     data = json_body()
     code = str(data.get("code", "")).strip()
-    role = str(data.get("role", "Teammitglied")).strip()
-    if role not in ("Admin", "Moderator", "DJ", "Teammitglied"):
-        return jsonify(error="Ungültige Team-Rolle."), 400
     if len(code) < 6 or len(code) > 200:
         return jsonify(error="Ungültiger Zugangscode."), 400
     matched = None
@@ -677,7 +674,7 @@ def team_lock():
         with db() as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
-            cur.execute("DELETE FROM team_online_peers WHERE peer_id=%s", (peer_id,))
+                cur.execute("DELETE FROM team_online_peers WHERE peer_id=%s", (peer_id,))
                 cur.execute("DELETE FROM team_voice_signals WHERE to_peer=%s OR from_peer=%s", (peer_id, peer_id))
     return jsonify(ok=True)
 
@@ -952,6 +949,9 @@ def admin_create_team_code():
     data = json_body()
     label = str(data.get("label", "Team")).strip()[:80] or "Team"
     code = str(data.get("code", "")).strip()
+    role = str(data.get("role", "Teammitglied")).strip()
+    if role not in ("Admin", "Moderator", "DJ", "Teammitglied"):
+        return jsonify(error="Ungültige Team-Rolle."), 400
     if len(code) < 6 or len(code) > 200:
         return jsonify(error="Der Code muss mindestens 6 Zeichen haben."), 400
     with db() as conn:
