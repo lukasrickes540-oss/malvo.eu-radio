@@ -163,6 +163,13 @@ footer div{display:flex;gap:18px}.site-footer{display:flex;flex-direction:column
 @keyframes ny-wave{0%{width:80px;height:80px;opacity:.7}100%{width:min(900px,120vw);height:min(900px,120vw);opacity:0}}
 @media(prefers-reduced-motion:reduce){#newyear-celebration *{animation:none!important}}
 
+
+/* Offizieller Community-Server */
+.official-server{position:relative;overflow:hidden;padding:clamp(24px,4vw,42px);border:1px solid #5865f2;border-radius:22px;background:radial-gradient(circle at 90% 15%,#5865f233,transparent 38%),linear-gradient(125deg,#151a35,#111827 62%,#21153a);box-shadow:0 12px 38px #5865f222}
+.official-server .server-tag{display:inline-flex;align-items:center;gap:8px;color:#aeb8ff;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.official-server h2{margin:12px 0 8px;font-size:clamp(25px,4vw,38px)}.official-server p{max-width:680px;color:var(--soft);line-height:1.65;margin:0 0 20px}
+.server-join{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:13px 20px;border-radius:12px;background:#5865f2;color:#fff;font-weight:700;box-shadow:0 8px 24px #5865f255;transition:transform .2s,box-shadow .2s}
+.server-join:hover{color:#fff;transform:translateY(-2px);box-shadow:0 12px 30px #5865f277}
 </style>
 <style id="malvo-full-page-motion">
 /* MALVO.EU RADIO – dezente Animationen auf der gesamten Startseite */
@@ -232,7 +239,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
 <div class="snow" aria-hidden="true"></div>
 <div class="wrap" id="app">
 <header><div class="logo">malvo<span>.eu</span> radio</div>
-<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a></nav></header>
+<nav><a href="#live">Live</a><a href="/team">Team</a><a href="#titel">Titel</a><a href="#plan">Sendeplan</a><a href="#wunsch">Wunschliste</a><a href="#official-server">Server</a></nav></header>
 <div id="ann" role="status"></div>
 <div class="holiday-banner"><div class="holly">❄ ✦ 🎄 ✦ ❄</div><strong>FROHE WEIHNACHTEN!</strong><p>Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️</p></div>
 <section class="newyear-countdown" aria-label="Countdown bis Neujahr">
@@ -270,6 +277,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
 <label>Titel &amp; Interpret<input id="w1" type="text" maxlength="180" required autocomplete="off"></label>
 <label>Dein Name<input id="w2" type="text" maxlength="100" autocomplete="nickname"></label>
 <button type="submit" id="wbtn">Wunsch senden</button><div id="msg" role="status"></div></form></section>
+<section class="official-server" id="official-server" aria-labelledby="official-server-title"><div class="server-tag">✦ Offizielle Community</div><h2 id="official-server-title">MALVO.EU RADIO – Offizieller Server</h2><p>Triff die Community, tausche dich mit anderen aus und bleib über MALVO.EU RADIO auf dem Laufenden. Wir freuen uns auf dich!</p><a class="server-join" href="https://malvo.eu/i/radio" target="_blank" rel="noopener noreferrer">✦ Jetzt dem Server beitreten</a></section>
 <footer class="site-footer"><span>🎄 Frohe Weihnachten · © MALVO.EU RADIO</span><div class="footer-links"><a href="/impressum">Impressum</a></div></footer>
 </div>
 <script>
