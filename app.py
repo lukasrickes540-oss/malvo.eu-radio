@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import secrets
 import hashlib
 import hmac
@@ -2452,7 +2453,7 @@ def send_dj_verification_email(recipient, code):
 def send_dj_application_code():
     data = json_body()
     email = str(data.get("email", "")).strip().lower()[:190]
-    if not email or not __import__("re").fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+    if not email or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         return jsonify(error="Bitte gib eine gültige E-Mail-Adresse ein."), 400
 
     challenge_id = secrets.token_urlsafe(32)
@@ -2539,7 +2540,7 @@ def public_dj_application():
     experience = str(data.get("experience", "")).strip()[:1000]
     availability = str(data.get("availability", "")).strip()[:500]
     message = str(data.get("message", "")).strip()[:3000]
-    if len(name) < 2 or not __import__("re").fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or len(style) < 2:
+    if len(name) < 2 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or len(style) < 2:
         return jsonify(error="Bitte Name, gültige E-Mail-Adresse und Musikrichtung angeben."), 400
 
     challenge_id = session.get("dj_application_challenge_id", "")
