@@ -2990,7 +2990,7 @@ def public_traffic_information():
         roads = roads_payload.get("roads", []) if isinstance(roads_payload, dict) else []
         items = []
         # Begrenzte Parallelität: ein Abruf pro veröffentlichter Autobahn, Cache 3 Minuten.
-        with ThreadPoolExecutor(max_workers=12) as pool:
+        with ThreadPoolExecutor(max_workers=24) as pool:
             futures = [pool.submit(_fetch_road_warnings, road) for road in roads[:120]]
             for future in as_completed(futures, timeout=35):
                 try:
