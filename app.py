@@ -266,25 +266,41 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             cur.execute("""
+                CREATE TABLE IF NOT EXISTS team_voice_channels (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    name VARCHAR(80) NOT NULL,
+                    locked TINYINT(1) NOT NULL DEFAULT 0,
+                    created_by VARCHAR(120) NOT NULL DEFAULT '',
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("INSERT IGNORE INTO team_voice_channels (id,name,locked,created_by) VALUES (1,'Team-Lounge',0,'System')")
+            cur.execute("""
                 CREATE TABLE IF NOT EXISTS team_voice_peers (
                     peer_id VARCHAR(64) PRIMARY KEY,
                     display_name VARCHAR(120) NOT NULL,
+                    channel_id BIGINT NOT NULL DEFAULT 1,
                     last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    INDEX idx_team_voice_seen (last_seen)
+                    INDEX idx_team_voice_seen (last_seen),
+                    INDEX idx_team_voice_channel (channel_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
+            ensure_column(cur, "team_voice_peers", "channel_id", "BIGINT NOT NULL DEFAULT 1")
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS team_voice_signals (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     from_peer VARCHAR(64) NOT NULL,
                     to_peer VARCHAR(64) NOT NULL,
+                    channel_id BIGINT NOT NULL DEFAULT 1,
                     kind VARCHAR(20) NOT NULL,
                     payload LONGTEXT NOT NULL,
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     INDEX idx_team_signal_recipient (to_peer,id),
-                    INDEX idx_team_signal_created (created_at)
+                    INDEX idx_team_signal_created (created_at),
+                    INDEX idx_team_signal_channel (channel_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
+            ensure_column(cur, "team_voice_signals", "channel_id", "BIGINT NOT NULL DEFAULT 1")
             ensure_column(cur, "team_access_codes", "issued_to", "VARCHAR(120) NOT NULL DEFAULT ''")
             ensure_column(cur, "team_access_codes", "role", "VARCHAR(40) NOT NULL DEFAULT 'Teammitglied'")
             cur.execute("""CREATE TABLE IF NOT EXISTS team_online_peers (peer_id VARCHAR(64) PRIMARY KEY, display_name VARCHAR(120) NOT NULL, role VARCHAR(40) NOT NULL DEFAULT 'Teammitglied', last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_team_online_seen (last_seen)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
@@ -827,6 +843,63 @@ def team_presence_heartbeat():
     return jsonify(peers=peers, peer_id=peer_id)
 
 
+@app.get("/api/team/voice/channels")
+@team_session_required
+def team_voice_channels_list():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,name,locked FROM team_voice_channels ORDER BY id ASC")
+            channels = cur.fetchall()
+            cur.execute("""SELECT channel_id,COUNT(*) AS count FROM team_voice_peers
+                           WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 30 SECOND) GROUP BY channel_id""")
+            counts = {int(row["channel_id"]): int(row["count"]) for row in cur.fetchall()}
+    for channel in channels:
+        channel["id"] = int(channel["id"])
+        channel["locked"] = bool(channel["locked"])
+        channel["count"] = counts.get(channel["id"], 0)
+    return jsonify(channels=channels, role=session.get("team_role", "Teammitglied"))
+
+
+def team_voice_manager_required():
+    return session.get("team_role") in ("Owner", "Admin")
+
+
+@app.post("/api/team/voice/channels")
+@team_session_required
+@team_csrf_required
+@limiter.limit("10 per hour")
+def team_voice_channel_create():
+    if not team_voice_manager_required():
+        return jsonify(error="Nur Owner und Admin dürfen Sprachkanäle erstellen."), 403
+    name = str(json_body().get("name", "")).strip()
+    if not name or len(name) > 80:
+        return jsonify(error="Bitte einen Namen mit maximal 80 Zeichen eingeben."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO team_voice_channels (name,created_by) VALUES (%s,%s)",
+                        (name, str(session.get("team_access_label") or "Team")[:120]))
+            channel_id = cur.lastrowid
+    return jsonify(ok=True, id=channel_id), 201
+
+
+@app.patch("/api/team/voice/channels/<int:channel_id>")
+@team_session_required
+@team_csrf_required
+def team_voice_channel_update(channel_id):
+    if not team_voice_manager_required():
+        return jsonify(error="Nur Owner und Admin dürfen Sprachkanäle sperren."), 403
+    data = json_body()
+    if "locked" not in data:
+        return jsonify(error="Keine Änderung angegeben."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE team_voice_channels SET locked=%s WHERE id=%s",
+                        (1 if data.get("locked") else 0, channel_id))
+            if not cur.rowcount:
+                return jsonify(error="Sprachkanal nicht gefunden."), 404
+    return jsonify(ok=True)
+
+
 @app.post("/api/team/voice/heartbeat")
 @team_session_required
 @team_csrf_required
@@ -834,19 +907,31 @@ def team_presence_heartbeat():
 def team_voice_heartbeat():
     peer_id = session["team_peer_id"]
     label = str(session.get("team_access_label") or "Team").strip()[:120]
+    try:
+        channel_id = max(1, int(json_body().get("channel_id", 1)))
+    except (TypeError, ValueError):
+        return jsonify(error="Ungültiger Sprachkanal."), 400
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""INSERT INTO team_voice_peers (peer_id,display_name,last_seen)
-                           VALUES (%s,%s,NOW())
-                           ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),last_seen=NOW()""",
-                        (peer_id, label))
+            cur.execute("SELECT id,locked FROM team_voice_channels WHERE id=%s", (channel_id,))
+            channel = cur.fetchone()
+            if not channel:
+                return jsonify(error="Sprachkanal nicht gefunden."), 404
+            cur.execute("SELECT channel_id FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
+            existing = cur.fetchone()
+            if channel["locked"] and not (existing and int(existing["channel_id"]) == channel_id):
+                return jsonify(error="Dieser Sprachkanal ist gesperrt."), 403
+            cur.execute("""INSERT INTO team_voice_peers (peer_id,display_name,channel_id,last_seen)
+                           VALUES (%s,%s,%s,NOW())
+                           ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),channel_id=VALUES(channel_id),last_seen=NOW()""",
+                        (peer_id, label, channel_id))
             cur.execute("DELETE FROM team_voice_peers WHERE last_seen < DATE_SUB(NOW(), INTERVAL 45 SECOND)")
             cur.execute("DELETE FROM team_voice_signals WHERE created_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)")
             cur.execute("""SELECT peer_id,display_name FROM team_voice_peers
-                           WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 30 SECOND) AND peer_id<>%s""",
-                        (peer_id,))
+                           WHERE channel_id=%s AND last_seen >= DATE_SUB(NOW(), INTERVAL 30 SECOND) AND peer_id<>%s""",
+                        (channel_id, peer_id))
             peers = cur.fetchall()
-    return jsonify(peers=peers, peer_id=peer_id)
+    return jsonify(peers=peers, peer_id=peer_id, channel_id=channel_id)
 
 
 @app.post("/api/team/voice/signal")
@@ -857,6 +942,10 @@ def team_voice_signal_send():
     data = json_body()
     to_peer = str(data.get("to_peer", "")).strip()[:64]
     kind = str(data.get("kind", "")).strip()
+    try:
+        channel_id = max(1, int(data.get("channel_id", 1)))
+    except (TypeError, ValueError):
+        return jsonify(error="Ungültiger Sprachkanal."), 400
     payload = data.get("payload")
     if not to_peer or to_peer == session["team_peer_id"] or kind not in ("offer", "answer", "candidate", "leave"):
         return jsonify(error="Ungültige Sprachverbindung."), 400
@@ -868,13 +957,13 @@ def team_voice_signal_send():
     with db() as conn:
         with conn.cursor() as cur:
             cur.execute("""SELECT peer_id FROM team_voice_peers
-                           WHERE peer_id=%s AND last_seen >= DATE_SUB(NOW(), INTERVAL 45 SECOND)""",
-                        (to_peer,))
+                           WHERE peer_id=%s AND channel_id=%s AND last_seen >= DATE_SUB(NOW(), INTERVAL 45 SECOND)""",
+                        (to_peer, channel_id))
             if not cur.fetchone():
-                return jsonify(error="Teammitglied ist nicht mehr im Sprachkanal."), 404
-            cur.execute("""INSERT INTO team_voice_signals (from_peer,to_peer,kind,payload)
-                           VALUES (%s,%s,%s,%s)""",
-                        (session["team_peer_id"], to_peer, kind, encoded))
+                return jsonify(error="Teammitglied ist nicht mehr in diesem Sprachkanal."), 404
+            cur.execute("""INSERT INTO team_voice_signals (from_peer,to_peer,channel_id,kind,payload)
+                           VALUES (%s,%s,%s,%s,%s)""",
+                        (session["team_peer_id"], to_peer, channel_id, kind, encoded))
             signal_id = cur.lastrowid
     return jsonify(ok=True, id=signal_id), 201
 
@@ -884,13 +973,14 @@ def team_voice_signal_send():
 def team_voice_signal_poll():
     try:
         after = max(0, int(request.args.get("after", "0")))
+        channel_id = max(1, int(request.args.get("channel_id", "1")))
     except (TypeError, ValueError):
-        after = 0
+        after, channel_id = 0, 1
     with db() as conn:
         with conn.cursor() as cur:
             cur.execute("""SELECT id,from_peer,kind,payload FROM team_voice_signals
-                           WHERE to_peer=%s AND id>%s ORDER BY id ASC LIMIT 100""",
-                        (session["team_peer_id"], after))
+                           WHERE to_peer=%s AND channel_id=%s AND id>%s ORDER BY id ASC LIMIT 100""",
+                        (session["team_peer_id"], channel_id, after))
             rows = cur.fetchall()
     for row in rows:
         try:
