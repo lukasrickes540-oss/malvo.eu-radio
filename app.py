@@ -608,7 +608,29 @@ table tr:hover td{background:#13213a}
 #app>.page.hidden{display:none!important}
 #app>.page:not(.hidden){display:block}
 
-</style></head><body>
+
+/* MALVO MOTION SYSTEM – Neon Blau/Lila, dezent und performant */
+:root{--malvo-cyan:#22d3ff;--malvo-violet:#9b5cff;--malvo-glow:rgba(34,211,255,.16)}
+@keyframes malvoAmbient{0%,100%{opacity:.42;transform:translate3d(0,0,0) scale(1)}50%{opacity:.78;transform:translate3d(1.5%,-1%,0) scale(1.06)}}
+@keyframes malvoRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes malvoPulse{0%,100%{box-shadow:0 0 0 rgba(34,211,255,0)}50%{box-shadow:0 0 22px rgba(34,211,255,.18),0 0 34px rgba(155,92,255,.12)}}
+@keyframes malvoBorder{0%,100%{border-color:rgba(34,211,255,.18)}50%{border-color:rgba(155,92,255,.5)}}
+body{isolation:isolate}
+body:before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 12% 18%,rgba(34,211,255,.12),transparent 38%),radial-gradient(ellipse at 88% 78%,rgba(155,92,255,.13),transparent 40%);animation:malvoAmbient 16s ease-in-out infinite}
+.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr{transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease}
+.panel:hover,.card:hover,.tool-panel:hover,.player:hover,.wish:hover,.day:hover,.tr:hover{transform:translateY(-3px);border-color:rgba(34,211,255,.42);box-shadow:0 12px 34px rgba(0,0,0,.2),0 0 24px rgba(34,211,255,.08)}
+button,.btn,.primary{transition:transform .22s ease,box-shadow .22s ease,filter .22s ease}
+button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 0 20px rgba(34,211,255,.2),0 0 28px rgba(155,92,255,.12)}
+.admin-login,#login,.login-card{animation:malvoRise .65s cubic-bezier(.2,.8,.2,1) both}
+.dash-welcome,.portal-head,.hero{animation:malvoRise .7s ease both}
+.grid>.panel:nth-child(1),.info-grid>.card:nth-child(1){animation:malvoRise .55s .04s both}
+.grid>.panel:nth-child(2),.info-grid>.card:nth-child(2){animation:malvoRise .55s .1s both}
+.grid>.panel:nth-child(3),.info-grid>.card:nth-child(3){animation:malvoRise .55s .16s both}
+.grid>.panel:nth-child(4),.info-grid>.card:nth-child(4){animation:malvoRise .55s .22s both}
+@media(hover:none){.panel:hover,.card:hover,.tool-panel:hover,.player:hover,.wish:hover,.day:hover,.tr:hover,button:hover,.btn:hover,.primary:hover{transform:none;box-shadow:none;filter:none}}
+@media(prefers-reduced-motion:reduce){body:before{animation:none!important}.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr,button,.btn,.primary,.admin-login,#login,.login-card,.dash-welcome,.portal-head,.grid>.panel,.info-grid>.card{animation:none!important;transition:none!important;transform:none!important}}
+
+</style></style></head><body>
 <header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
 <main><div id="notice"></div>
 <section id="login" class="panel admin-login">
@@ -1856,7 +1878,29 @@ main{max-width:1180px;padding-top:34px}
 #djWishToggle{background:linear-gradient(110deg,#5b82ff,#936bff)}
 @media(max-width:720px){main{padding:18px 13px 42px}#portal{grid-template-columns:1fr;gap:13px}#portal>.card:first-child,#djSchedulePanel,#portal>.card.links{grid-column:auto}#portal .info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:18px}.portal-head{align-items:flex-start;gap:12px}.dj-player-row{padding:13px}}
 
-</style>
+
+/* MALVO MOTION SYSTEM – Neon Blau/Lila, dezent und performant */
+:root{--malvo-cyan:#22d3ff;--malvo-violet:#9b5cff;--malvo-glow:rgba(34,211,255,.16)}
+@keyframes malvoAmbient{0%,100%{opacity:.42;transform:translate3d(0,0,0) scale(1)}50%{opacity:.78;transform:translate3d(1.5%,-1%,0) scale(1.06)}}
+@keyframes malvoRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes malvoPulse{0%,100%{box-shadow:0 0 0 rgba(34,211,255,0)}50%{box-shadow:0 0 22px rgba(34,211,255,.18),0 0 34px rgba(155,92,255,.12)}}
+@keyframes malvoBorder{0%,100%{border-color:rgba(34,211,255,.18)}50%{border-color:rgba(155,92,255,.5)}}
+body{isolation:isolate}
+body:before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 12% 18%,rgba(34,211,255,.12),transparent 38%),radial-gradient(ellipse at 88% 78%,rgba(155,92,255,.13),transparent 40%);animation:malvoAmbient 16s ease-in-out infinite}
+.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr{transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease}
+.panel:hover,.card:hover,.tool-panel:hover,.player:hover,.wish:hover,.day:hover,.tr:hover{transform:translateY(-3px);border-color:rgba(34,211,255,.42);box-shadow:0 12px 34px rgba(0,0,0,.2),0 0 24px rgba(34,211,255,.08)}
+button,.btn,.primary{transition:transform .22s ease,box-shadow .22s ease,filter .22s ease}
+button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 0 20px rgba(34,211,255,.2),0 0 28px rgba(155,92,255,.12)}
+.admin-login,#login,.login-card{animation:malvoRise .65s cubic-bezier(.2,.8,.2,1) both}
+.dash-welcome,.portal-head,.hero{animation:malvoRise .7s ease both}
+.grid>.panel:nth-child(1),.info-grid>.card:nth-child(1){animation:malvoRise .55s .04s both}
+.grid>.panel:nth-child(2),.info-grid>.card:nth-child(2){animation:malvoRise .55s .1s both}
+.grid>.panel:nth-child(3),.info-grid>.card:nth-child(3){animation:malvoRise .55s .16s both}
+.grid>.panel:nth-child(4),.info-grid>.card:nth-child(4){animation:malvoRise .55s .22s both}
+@media(hover:none){.panel:hover,.card:hover,.tool-panel:hover,.player:hover,.wish:hover,.day:hover,.tr:hover,button:hover,.btn:hover,.primary:hover{transform:none;box-shadow:none;filter:none}}
+@media(prefers-reduced-motion:reduce){body:before{animation:none!important}.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr,button,.btn,.primary,.admin-login,#login,.login-card,.dash-welcome,.portal-head,.grid>.panel,.info-grid>.card{animation:none!important;transition:none!important;transform:none!important}}
+
+</style></style>
 </head>
 <body>
 <header class="top">
