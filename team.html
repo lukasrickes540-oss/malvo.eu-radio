@@ -2,8 +2,8 @@
 <html lang="de">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unser Team | MALVO.EU RADIO</title>
-<meta name="description" content="Lerne die DJs und die Radioleitung von MALVO.EU RADIO kennen.">
+<title>Team-Bereich | MALVO.EU RADIO</title>
+<meta name="description" content="Geschützter Team-Bereich von MALVO.EU RADIO.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -13,43 +13,52 @@ body:before{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;
 @keyframes ambient{to{transform:translate(2%,2%) rotate(5deg) scale(1.08)}}
 .wrap{width:min(1120px,calc(100% - 36px));margin:auto;padding:28px 0 54px}
 header{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;padding:10px 0 24px;border-bottom:1px solid var(--line)}
-.logo{font-size:24px;font-weight:700;color:var(--text);text-decoration:none}.logo span{color:var(--pink)}
-.back{color:var(--cyan);text-decoration:none;font-weight:700}.back:hover{color:var(--pink)}
-.hero{text-align:center;padding:72px 12px 42px;animation:rise .8s both}
-.eyebrow{color:var(--cyan);font-size:12px;letter-spacing:3px;font-weight:700}
-h1{font-size:clamp(38px,7vw,68px);line-height:1.05;margin:14px 0}h1 span{color:var(--cyan)}
-.hero p{color:var(--soft);font-size:17px;line-height:1.6;margin:0 auto;max-width:620px}
+.logo{font-size:24px;font-weight:700;color:var(--text);text-decoration:none}.logo span{color:var(--pink)}a{color:var(--cyan);text-decoration:none}
+.hero{text-align:center;padding:65px 12px 35px;animation:rise .8s both}.eyebrow{color:var(--cyan);font-size:12px;letter-spacing:3px;font-weight:700}
+h1{font-size:clamp(38px,7vw,68px);line-height:1.05;margin:14px 0}h1 span{color:var(--cyan)}.hero p{color:var(--soft);font-size:17px;line-height:1.6;margin:0 auto;max-width:620px}
+.panel{max-width:520px;margin:0 auto 24px;padding:28px;background:linear-gradient(145deg,#191e32,#111522);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 40px #0004;animation:rise .65s both}
+.panel h2{text-align:center;margin:0 0 10px}.panel p{color:var(--soft);text-align:center;line-height:1.55}
+label{display:block;margin:18px 0 8px;color:var(--soft);font-size:14px}input{width:100%;padding:14px 15px;border-radius:12px;border:1px solid var(--line);background:#090c16;color:var(--text);font:inherit;outline:none}input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #35d8ff20}
+button{border:0;border-radius:12px;padding:13px 18px;background:linear-gradient(100deg,var(--cyan),#7d8cff);color:#07101b;font:700 15px inherit;cursor:pointer;transition:transform .2s,box-shadow .2s}button:hover{transform:translateY(-2px);box-shadow:0 8px 26px #35d8ff35}.full{width:100%;margin-top:18px}
+.error{min-height:22px;color:#ff8adf!important;font-size:14px}
 .team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
-.team-card{position:relative;overflow:hidden;display:flex;align-items:center;gap:18px;min-height:150px;padding:24px;background:linear-gradient(145deg,#191e32,#111522);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 40px #0003;animation:rise .65s both;transition:transform .25s,border-color .25s,box-shadow .25s}
-.team-card:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 20%,#35d8ff0c 50%,transparent 80%);transform:translateX(-120%);transition:transform .7s}
+.team-card{display:flex;align-items:center;gap:18px;min-height:150px;padding:24px;background:linear-gradient(145deg,#191e32,#111522);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 40px #0003;animation:rise .65s both;transition:transform .25s,border-color .25s,box-shadow .25s}
 .team-card:hover{transform:translateY(-7px);border-color:var(--cyan);box-shadow:0 18px 45px #35d8ff18}
-.team-card:hover:after{transform:translateX(120%)}
 .avatar{width:88px;height:88px;flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:linear-gradient(135deg,var(--cyan),var(--pink));color:#090b16;font-size:28px;font-weight:700;border:2px solid #35d8ff88;box-shadow:0 0 24px #35d8ff22}
 .info{min-width:0;display:flex;flex-direction:column;gap:7px}.info h2{font-size:21px;margin:0;overflow-wrap:anywhere}.role{color:var(--cyan);font-size:14px}.detail{color:var(--soft);font-size:13px;line-height:1.45}
-.status{margin-top:42px;text-align:center;color:var(--mute);font-size:14px}
+.toolbar{display:flex;justify-content:center;gap:12px;margin:0 0 24px;flex-wrap:wrap}.secondary{background:#20263a;color:var(--text);border:1px solid var(--line)}
+.status{text-align:center;color:var(--mute);font-size:14px;margin:28px 0}
 footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;color:var(--mute);font-size:13px}
-footer a{color:var(--cyan);text-decoration:none}
-@keyframes rise{from{opacity:0;transform:translateY(22px);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
-@media(max-width:560px){.hero{padding-top:48px}.team-card{padding:18px}.avatar{width:72px;height:72px}}
+.hidden{display:none!important}@keyframes rise{from{opacity:0;transform:translateY(22px);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
+@media(max-width:560px){.hero{padding-top:48px}.team-card{padding:18px}.avatar{width:72px;height:72px}.panel{padding:22px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body><main class="wrap">
-<header><a class="logo" href="/">malvo<span>.eu</span> radio</a><a class="back" href="/">← Zur Startseite</a></header>
-<section class="hero"><div class="eyebrow">DIE MENSCHEN HINTER DEM SOUND</div><h1>Unser <span>Team</span></h1><p>Lerne die DJs und die Radioleitung von MALVO.EU RADIO kennen. Hier findest du unsere Teammitglieder und ihre musikalischen Schwerpunkte.</p></section>
-<section class="team-grid" id="team-list" aria-live="polite"><p class="status">Unser Team wird geladen …</p></section>
-<p class="status" id="team-status"></p>
+<header><a class="logo" href="/">malvo<span>.eu</span> radio</a><a href="/">← Zur Startseite</a></header>
+<section class="hero"><div class="eyebrow">INTERNER BEREICH</div><h1>Team <span>Portal</span></h1><p>Dieser Bereich ist nur für das MALVO.EU RADIO-Team bestimmt. Bitte gib deinen persönlichen Team-Zugangscode ein.</p></section>
+<section id="gate" class="panel">
+<h2>🔐 Team-Zugang</h2><p>Du brauchst einen gültigen Zugangscode, den du von der Radioleitung erhalten hast.</p>
+<form id="unlockForm"><label for="teamCode">Zugangscode</label><input id="teamCode" type="password" minlength="6" autocomplete="current-password" placeholder="Deinen Team-Code eingeben" required><button class="full" type="submit">Team-Bereich öffnen</button></form>
+<p id="gateError" class="error" role="alert"></p>
+</section>
+<section id="inside" class="hidden">
+<div class="toolbar"><span id="accessLabel" class="status"></span><button class="secondary" id="lockButton" type="button">Abmelden</button></div>
+<div class="team-grid" id="team-list" aria-live="polite"></div><p class="status" id="team-status"></p>
+</section>
 <footer><span>© MALVO.EU RADIO · Dein Sound. Dein Moment!</span><a href="/impressum">Impressum</a></footer>
 </main>
 <script>
-(async()=>{
- const box=document.getElementById('team-list'),status=document.getElementById('team-status');
- const make=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n};
+const gate=document.getElementById('gate'),inside=document.getElementById('inside'),errorBox=document.getElementById('gateError'),teamList=document.getElementById('team-list'),teamStatus=document.getElementById('team-status');
+const make=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n};
+async function showTeam(){
+ gate.classList.add('hidden');inside.classList.remove('hidden');
  try{
-  const response=await fetch('/api/site/djs');if(!response.ok)throw new Error('Team konnte nicht geladen werden.');
+  const response=await fetch('/api/team/members',{cache:'no-store'});if(!response.ok)throw new Error('Deine Team-Sitzung ist abgelaufen. Bitte melde dich erneut an.');
   const data=await response.json(),members=data.djs||[];
-  if(!members.length){box.replaceChildren(make('p','status','Unser Team wird gerade aufgebaut.'));return}
-  box.replaceChildren(...members.map((member,index)=>{
+  document.getElementById('accessLabel').textContent='Angemeldet: '+(data.access_label||'Team');
+  if(!members.length){teamList.replaceChildren(make('p','status','Noch keine Teammitglieder angelegt.'));return}
+  teamList.replaceChildren(...members.map((member,index)=>{
    const card=make('article','team-card');card.style.animationDelay=Math.min(index*90,600)+'ms';
    const name=String(member.display_name||'MALVO DJ').trim();
    const avatar=member.avatar_url?make('img','avatar'):make('div','avatar');
@@ -59,7 +68,16 @@ footer a{color:var(--cyan);text-decoration:none}
    if(member.bio)info.append(make('span','detail',member.bio));
    card.append(avatar,info);return card;
   }));
-  status.textContent=members.length+' Teammitglied'+(members.length===1?'':'er')+' bei MALVO.EU RADIO';
- }catch(error){box.replaceChildren(make('p','status','Unser Team ist gerade nicht erreichbar. Bitte versuche es später erneut.'))}
-})();
+  teamStatus.textContent=members.length+' Teammitglied'+(members.length===1?'':'er')+' angemeldet';
+ }catch(e){inside.classList.add('hidden');gate.classList.remove('hidden');errorBox.textContent=e.message}
+}
+document.getElementById('unlockForm').addEventListener('submit',async e=>{
+ e.preventDefault();errorBox.textContent='';
+ const button=e.currentTarget.querySelector('button');button.disabled=true;button.textContent='Prüfe Code …';
+ try{const response=await fetch('/api/team/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:document.getElementById('teamCode').value})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Zugang verweigert.');document.getElementById('teamCode').value='';await showTeam()}
+ catch(err){errorBox.textContent=err.message}
+ finally{button.disabled=false;button.textContent='Team-Bereich öffnen'}
+});
+document.getElementById('lockButton').addEventListener('click',async()=>{await fetch('/api/team/lock',{method:'POST'});inside.classList.add('hidden');gate.classList.remove('hidden');teamList.replaceChildren();errorBox.textContent='Du wurdest abgemeldet.'});
+(async()=>{try{const r=await fetch('/api/team/status',{cache:'no-store'}),d=await r.json();if(d.unlocked)await showTeam()}catch(e){} })();
 </script></body></html>
