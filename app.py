@@ -253,6 +253,37 @@ def init_db():
                     INDEX idx_team_code_active (active)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
+
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS team_chat_messages (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    peer_id VARCHAR(64) NOT NULL,
+                    display_name VARCHAR(120) NOT NULL,
+                    message VARCHAR(1000) NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_team_chat_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS team_voice_peers (
+                    peer_id VARCHAR(64) PRIMARY KEY,
+                    display_name VARCHAR(120) NOT NULL,
+                    last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_team_voice_seen (last_seen)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS team_voice_signals (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    from_peer VARCHAR(64) NOT NULL,
+                    to_peer VARCHAR(64) NOT NULL,
+                    kind VARCHAR(20) NOT NULL,
+                    payload LONGTEXT NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_team_signal_recipient (to_peer,id),
+                    INDEX idx_team_signal_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
             ensure_column(cur, "team_access_codes", "issued_to", "VARCHAR(120) NOT NULL DEFAULT ''")
             # Codes aus Env übernehmen (nur wenn noch keine existieren)
             cur.execute("SELECT COUNT(*) AS n FROM team_access_codes")
@@ -591,7 +622,7 @@ def team_unlocked():
 
 @app.get("/api/team/status")
 def team_access_status():
-    return jsonify(unlocked=team_unlocked())
+    return jsonify(unlocked=team_unlocked(), csrf=session.get("team_csrf", ""))
 
 
 @app.post("/api/team/unlock")
@@ -620,15 +651,24 @@ def team_unlock():
     session["team_access"] = True
     session["team_access_label"] = matched["label"]
     session["team_access_id"] = matched["id"]
+    session["team_peer_id"] = secrets.token_urlsafe(24)
+    session["team_csrf"] = secrets.token_urlsafe(32)
     audit("team", "team_unlock", f"Code '{matched['label']}' (ID {matched['id']})")
-    return jsonify(ok=True, label=matched["label"])
+    return jsonify(ok=True, label=matched["label"], csrf=session["team_csrf"])
 
 
 @app.post("/api/team/lock")
 def team_lock():
     session.pop("team_access", None)
     session.pop("team_access_label", None)
+    peer_id = session.pop("team_peer_id", None)
+    session.pop("team_csrf", None)
     session.pop("team_access_id", None)
+    if peer_id:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
+                cur.execute("DELETE FROM team_voice_signals WHERE to_peer=%s OR from_peer=%s", (peer_id, peer_id))
     return jsonify(ok=True)
 
 
@@ -706,6 +746,147 @@ def bot_revoke_team_codes():
             changed = cur.rowcount
     audit("bot", "team_codes_revoked", f"user {user_id}: {changed}")
     return jsonify(ok=True, revoked=changed)
+
+
+def team_session_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not team_unlocked() or not session.get("team_peer_id"):
+            return jsonify(error="Bitte zuerst den Team-Zugangscode eingeben."), 401
+        return fn(*args, **kwargs)
+    return wrapped
+
+
+def team_csrf_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        sent = request.headers.get("X-Team-CSRF", "")
+        expected = session.get("team_csrf", "")
+        if not sent or not expected or not secrets.compare_digest(sent, expected):
+            return jsonify(error="Sicherheitsprüfung fehlgeschlagen. Bitte Seite neu laden."), 403
+        return fn(*args, **kwargs)
+    return wrapped
+
+
+@app.get("/api/team/chat")
+@team_session_required
+def team_chat_list():
+    try:
+        after = max(0, int(request.args.get("after", "0")))
+    except (TypeError, ValueError):
+        after = 0
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,display_name,message,created_at FROM team_chat_messages
+                           WHERE id>%s ORDER BY id ASC LIMIT 100""", (after,))
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+    return jsonify(messages=rows)
+
+
+@app.post("/api/team/chat")
+@team_session_required
+@team_csrf_required
+@limiter.limit("30 per minute")
+def team_chat_send():
+    message = str(json_body().get("message", "")).strip()
+    if not message or len(message) > 1000:
+        return jsonify(error="Nachricht muss zwischen 1 und 1000 Zeichen lang sein."), 400
+    label = str(session.get("team_access_label") or "Team").strip()[:120]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO team_chat_messages (peer_id,display_name,message)
+                           VALUES (%s,%s,%s)""",
+                        (session["team_peer_id"], label, message))
+            message_id = cur.lastrowid
+    return jsonify(ok=True, id=message_id), 201
+
+
+@app.post("/api/team/voice/heartbeat")
+@team_session_required
+@team_csrf_required
+@limiter.limit("12 per minute")
+def team_voice_heartbeat():
+    peer_id = session["team_peer_id"]
+    label = str(session.get("team_access_label") or "Team").strip()[:120]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO team_voice_peers (peer_id,display_name,last_seen)
+                           VALUES (%s,%s,NOW())
+                           ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),last_seen=NOW()""",
+                        (peer_id, label))
+            cur.execute("DELETE FROM team_voice_peers WHERE last_seen < DATE_SUB(NOW(), INTERVAL 45 SECOND)")
+            cur.execute("DELETE FROM team_voice_signals WHERE created_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)")
+            cur.execute("""SELECT peer_id,display_name FROM team_voice_peers
+                           WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 30 SECOND) AND peer_id<>%s""",
+                        (peer_id,))
+            peers = cur.fetchall()
+    return jsonify(peers=peers, peer_id=peer_id)
+
+
+@app.post("/api/team/voice/signal")
+@team_session_required
+@team_csrf_required
+@limiter.limit("120 per minute")
+def team_voice_signal_send():
+    data = json_body()
+    to_peer = str(data.get("to_peer", "")).strip()[:64]
+    kind = str(data.get("kind", "")).strip()
+    payload = data.get("payload")
+    if not to_peer or to_peer == session["team_peer_id"] or kind not in ("offer", "answer", "candidate", "leave"):
+        return jsonify(error="Ungültige Sprachverbindung."), 400
+    if payload is None:
+        payload = {}
+    encoded = json.dumps(payload, ensure_ascii=False)
+    if len(encoded) > 20000:
+        return jsonify(error="Signal ist zu groß."), 413
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT peer_id FROM team_voice_peers
+                           WHERE peer_id=%s AND last_seen >= DATE_SUB(NOW(), INTERVAL 45 SECOND)""",
+                        (to_peer,))
+            if not cur.fetchone():
+                return jsonify(error="Teammitglied ist nicht mehr im Sprachkanal."), 404
+            cur.execute("""INSERT INTO team_voice_signals (from_peer,to_peer,kind,payload)
+                           VALUES (%s,%s,%s,%s)""",
+                        (session["team_peer_id"], to_peer, kind, encoded))
+            signal_id = cur.lastrowid
+    return jsonify(ok=True, id=signal_id), 201
+
+
+@app.get("/api/team/voice/signals")
+@team_session_required
+def team_voice_signal_poll():
+    try:
+        after = max(0, int(request.args.get("after", "0")))
+    except (TypeError, ValueError):
+        after = 0
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,from_peer,kind,payload FROM team_voice_signals
+                           WHERE to_peer=%s AND id>%s ORDER BY id ASC LIMIT 100""",
+                        (session["team_peer_id"], after))
+            rows = cur.fetchall()
+    for row in rows:
+        try:
+            row["payload"] = json.loads(row["payload"])
+        except (TypeError, ValueError):
+            row["payload"] = {}
+    return jsonify(signals=rows)
+
+
+@app.post("/api/team/voice/leave")
+@team_session_required
+@team_csrf_required
+def team_voice_leave():
+    peer_id = session["team_peer_id"]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
+            cur.execute("DELETE FROM team_voice_signals WHERE to_peer=%s OR from_peer=%s", (peer_id, peer_id))
+    return jsonify(ok=True)
+
 
 @app.get("/api/team/members")
 def team_members_protected():
@@ -2137,7 +2318,7 @@ def security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
     response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") or request.path == "/admin" else "public, max-age=300"
     if APP_ENV == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
