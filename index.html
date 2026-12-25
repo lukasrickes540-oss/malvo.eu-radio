@@ -211,6 +211,27 @@ a:hover{color:#8ce8ff}
 @media(hover:none){button:hover,a:hover,.btn:hover,.tab:hover,.primary:hover{transform:none;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.malvo-particles{display:none}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.malvo-loader,.malvo-transition{transition:none!important}}
 
+
+/* MALVO On-Air-Board */
+.malvo-onair{position:relative;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:18px;padding:22px 26px;border:1px solid #4b68a8;border-radius:18px;background:radial-gradient(circle at 85% 20%,#7c3aed33,transparent 38%),linear-gradient(120deg,#101a32,#17152d 60%,#21143a);box-shadow:0 12px 36px #05081688}
+.malvo-onair:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 20%,#54d8ff0c 50%,transparent 80%);transform:translateX(-100%);animation:onair-sheen 7s ease-in-out infinite}
+.malvo-onair-copy{position:relative;z-index:1;display:flex;flex-direction:column;gap:7px;min-width:0}
+.malvo-onair-kicker{font-size:11px;font-weight:700;letter-spacing:2.5px;color:#a9b8ff}
+.malvo-onair h2{font-size:clamp(22px,3.5vw,32px);margin:0}
+.malvo-onair p{margin:0;color:#c7d2ed;line-height:1.5}
+.malvo-onair-state{display:inline-flex;align-items:center;gap:9px;color:#9ef5c1;font-size:12px;font-weight:700;letter-spacing:1.5px}
+.malvo-onair-dot{width:9px;height:9px;border-radius:50%;background:#39e58c;box-shadow:0 0 12px #39e58c;animation:onair-pulse 1.8s ease-in-out infinite}
+.malvo-onair-eq{position:relative;z-index:1;height:58px;display:flex;align-items:center;gap:5px}
+.malvo-onair-eq i{display:block;width:5px;height:100%;max-height:48px;border-radius:8px;background:linear-gradient(180deg,#c4a7ff,#42dfff);transform:scaleY(.22);transform-origin:center;animation:onair-bars .9s ease-in-out infinite}
+.malvo-onair-eq i:nth-child(3n){animation-duration:.62s}.malvo-onair-eq i:nth-child(2n){animation-delay:-.4s}
+.malvo-onair.is-live .malvo-onair-eq i{animation-play-state:running}
+.malvo-onair:not(.is-live) .malvo-onair-eq i{animation-play-state:paused;transform:scaleY(.18);opacity:.55}
+@keyframes onair-bars{0%,100%{transform:scaleY(.18)}50%{transform:scaleY(1)}}
+@keyframes onair-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes onair-sheen{0%,55%{transform:translateX(-100%)}85%,100%{transform:translateX(100%)}}
+@media(max-width:620px){.malvo-onair{grid-template-columns:1fr;padding:20px}.malvo-onair-eq{height:34px}}
+@media(prefers-reduced-motion:reduce){.malvo-onair:before{animation:none}.malvo-onair-eq i,.malvo-onair-dot{animation:none!important}}
+
 </style>
 <style id="malvo-full-page-motion">
 /* MALVO.EU RADIO – dezente Animationen auf der gesamten Startseite */
@@ -312,6 +333,17 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
 </div></div>
 <div class="art" id="art"><div class="glow"></div><div class="cover">malvo.eu<br>radio</div><div class="disc"><i><b></b></i></div></div>
 </section>
+
+<section class="malvo-onair" id="malvo-onair-board" aria-live="polite" aria-label="Aktueller Sendestatus">
+  <div class="malvo-onair-copy">
+    <div class="malvo-onair-state"><span class="malvo-onair-dot"></span><span id="malvo-onair-label">SENDUNG WIRD GELADEN</span></div>
+    <div class="malvo-onair-kicker">MALVO.EU RADIO · STUDIOSTATUS</div>
+    <h2 id="malvo-onair-title">Wir sind gleich für dich da.</h2>
+    <p id="malvo-onair-detail">Der aktuelle Sendeplan wird geladen.</p>
+  </div>
+  <div class="malvo-onair-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</section>
+
 <section id="team"><div class="sh"><h2>Unser Team</h2><span>DJs &amp; Radioleitung von MALVO.EU RADIO</span></div><div class="team-grid" id="team-list"><div class="empty">Lade unser Team …</div></div><p><a class="team-more" href="/team">Alle Teammitglieder ansehen →</a></p></section>
 <section id="titel"><div class="sh"><h2>Alle Titel</h2><span>Läuft gerade &amp; zuletzt gespielt</span></div><div class="list" id="songs"><div class="empty">Lade Titel …</div></div></section>
 <section id="plan"><div class="sh"><h2>Sendeplan</h2><span>Alle Zeiten in MEZ</span></div><div class="plan" id="sched"><div class="empty">Lade Sendeplan …</div></div></section>
@@ -661,6 +693,53 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
  if(!reduce){document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||a.target==='_blank'||a.hasAttribute('download'))return;let u;try{u=new URL(a.href,location.href)}catch(_){return}if(u.origin!==location.origin||u.pathname===location.pathname&&u.search===location.search||u.hash&&u.pathname===location.pathname)return;e.preventDefault();const cover=document.createElement('div');cover.className='malvo-transition';cover.innerHTML='<div class="malvo-loader-inner"><div class="malvo-loader-mark"></div><div class="malvo-loader-name">MALVO.EU RADIO</div><div class="malvo-loader-sub">SEITENWECHSEL …</div></div>';body.append(cover);requestAnimationFrame(()=>cover.classList.remove('is-hidden'));setTimeout(()=>location.href=u.href,190);},{capture:true});}
  document.querySelectorAll('.malvo-equalizer').forEach(el=>{if(!el.children.length)for(let i=0;i<18;i++)el.append(document.createElement('span'));});
  const wave=document.querySelector('.malvo-waveform');if(wave&&!wave.children.length)for(let i=0;i<28;i++)wave.append(document.createElement('i'));
+})();
+</script>
+
+
+<script id="malvo-onair-status">
+(() => {
+  const board = document.getElementById('malvo-onair-board');
+  if (!board) return;
+  const label = document.getElementById('malvo-onair-label');
+  const title = document.getElementById('malvo-onair-title');
+  const detail = document.getElementById('malvo-onair-detail');
+  const formatTime = value => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+  };
+  async function refreshOnAir() {
+    try {
+      const response = await fetch('/api/site/schedule', {cache:'no-store'});
+      if (!response.ok) throw new Error('Sendeplan nicht erreichbar');
+      const data = await response.json();
+      const now = Date.now();
+      const current = (Array.isArray(data.items) ? data.items : []).find(show => {
+        const start = new Date(show.starts_at).getTime();
+        const end = new Date(show.ends_at).getTime();
+        return Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end;
+      });
+      if (current) {
+        board.classList.add('is-live');
+        label.textContent = 'LIVE · ON AIR';
+        title.textContent = current.title || 'Live-Sendung';
+        detail.textContent = current.dj_name ? 'Jetzt live mit ' + current.dj_name : 'Eine Sendung läuft gerade bei MALVO.EU RADIO.';
+        if (current.ends_at) detail.textContent += ' · Ende um ' + formatTime(current.ends_at) + ' Uhr';
+      } else {
+        board.classList.remove('is-live');
+        label.textContent = 'AUTO-SENDUNG';
+        title.textContent = 'MALVO.EU RADIO läuft für dich.';
+        detail.textContent = 'Gerade ist keine Live-Sendung im Sendeplan eingetragen.';
+      }
+    } catch (_) {
+      board.classList.remove('is-live');
+      label.textContent = 'STATUS NICHT VERFÜGBAR';
+      title.textContent = 'Dein Radio bleibt eingeschaltet.';
+      detail.textContent = 'Der Sendeplan konnte gerade nicht geladen werden.';
+    }
+  }
+  refreshOnAir();
+  window.setInterval(refreshOnAir, 30000);
 })();
 </script>
 
