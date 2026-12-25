@@ -308,6 +308,23 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 @media(hover:none){.panel:hover,.card:hover,.tool-panel:hover,.player:hover,.wish:hover,.day:hover,.tr:hover,button:hover,.btn:hover,.primary:hover{transform:none;box-shadow:none;filter:none}}
 @media(prefers-reduced-motion:reduce){body:before{animation:none!important}.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr,button,.btn,.primary,.admin-login,#login,.login-card,.dash-welcome,.portal-head,.grid>.panel,.info-grid>.card{animation:none!important;transition:none!important;transform:none!important}}
 </style>
+
+<style id="malvo-mdr-news-style">
+.malvo-news{margin:42px auto;max-width:1180px;padding:0 22px}
+.malvo-news-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.malvo-news-card{display:flex;flex-direction:column;gap:10px;padding:19px;border:1px solid rgba(103,232,249,.18);border-radius:18px;background:linear-gradient(145deg,rgba(17,24,39,.94),rgba(30,27,75,.72));box-shadow:0 10px 28px rgba(0,0,0,.18);transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.malvo-news-card:hover{transform:translateY(-3px);border-color:rgba(103,232,249,.55);box-shadow:0 14px 34px rgba(34,211,238,.12)}
+.malvo-news-card h3{margin:0;color:#f8fafc;font-size:17px;line-height:1.4}
+.malvo-news-card p{margin:0;color:#cbd5e1;font-size:14px;line-height:1.55}
+.malvo-news-card time{color:#94a3b8;font-size:12px}
+.malvo-news-card a{color:#67e8f9;font-weight:700;text-decoration:none;margin-top:auto}
+.malvo-news-card a:hover{text-decoration:underline}
+.malvo-news-source{color:#94a3b8;font-size:12px;margin-top:15px}
+.malvo-news-source a{color:#67e8f9}
+@media(max-width:680px){.malvo-news-grid{grid-template-columns:1fr}.malvo-news{padding:0 14px}}
+@media(prefers-reduced-motion:reduce){.malvo-news-card{transition:none}.malvo-news-card:hover{transform:none}}
+</style>
+
 </head>
 <body>
 
@@ -369,6 +386,11 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <section id="team"><div class="sh"><h2>Unser Team</h2><span>DJs &amp; Radioleitung von MALVO.EU RADIO</span></div><div class="team-grid" id="team-list"><div class="empty">Lade unser Team …</div></div><p><a class="team-more" href="/team">Alle Teammitglieder ansehen →</a></p></section>
 <section id="titel"><div class="sh"><h2>Alle Titel</h2><span>Läuft gerade &amp; zuletzt gespielt</span></div><div class="list" id="songs"><div class="empty">Lade Titel …</div></div></section>
 <section id="plan"><div class="sh"><h2>Sendeplan</h2><span>Alle Zeiten in MEZ</span></div><div class="plan" id="sched"><div class="empty">Lade Sendeplan …</div></div></section>
+<section id="news" class="malvo-news" aria-labelledby="malvo-news-title">
+  <div class="sh"><h2 id="malvo-news-title">Welt-Nachrichten</h2><span>Aktuelle Meldungen · Quelle: MDR</span></div>
+  <div id="malvo-news-list" class="malvo-news-grid" aria-live="polite"><div class="empty">Aktuelle Nachrichten werden geladen …</div></div>
+  <p class="malvo-news-source">Nachrichtenübersicht von <a href="https://www.mdr.de/nachrichten/welt" target="_blank" rel="noopener noreferrer">MDR Welt</a>. Die vollständigen Berichte liest du direkt beim MDR.</p>
+</section>
 <section><form class="wish" id="wunsch" novalidate><h2 style="font-size:28px">Wunschliste</h2><p>Wünsch dir einen Song – der DJ sieht ihn live im Studio.</p>
 <label>Titel &amp; Interpret<input id="w1" type="text" maxlength="180" required autocomplete="off"></label>
 <label>Dein Name<input id="w2" type="text" maxlength="100" autocomplete="nickname"></label>
@@ -784,6 +806,43 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
   }
   refreshOnAir();
   window.setInterval(refreshOnAir, 30000);
+})();
+</script>
+
+
+<script id="malvo-mdr-news">
+(() => {
+  const list = document.getElementById('malvo-news-list');
+  if (!list) return;
+  const esc = value => String(value || '').replace(/[&<>"']/g, ch => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[ch]));
+  async function loadMdrNews() {
+    try {
+      const response = await fetch('/api/site/news', {cache:'no-store'});
+      if (!response.ok) throw new Error('Nachrichten gerade nicht erreichbar');
+      const data = await response.json();
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (!items.length) {
+        list.innerHTML = '<div class="empty">MDR-Nachrichten sind gerade nicht verfügbar. <a href="https://www.mdr.de/nachrichten/welt" target="_blank" rel="noopener noreferrer">Direkt bei MDR Welt öffnen</a>.</div>';
+        return;
+      }
+      list.innerHTML = items.map(item => {
+        const url = String(item.url || '');
+        if (!/^https:\/\/(www\.)?mdr\.de\//i.test(url)) return '';
+        return '<article class="malvo-news-card">' +
+          '<time>' + esc(item.published || 'MDR') + '</time>' +
+          '<h3>' + esc(item.title) + '</h3>' +
+          (item.description ? '<p>' + esc(item.description) + '</p>' : '') +
+          '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Vollständigen MDR-Bericht lesen →</a>' +
+          '</article>';
+      }).join('') || '<div class="empty">Keine passenden MDR-Weltnachrichten gefunden.</div>';
+    } catch (_) {
+      list.innerHTML = '<div class="empty">Nachrichten konnten gerade nicht geladen werden. <a href="https://www.mdr.de/nachrichten/welt" target="_blank" rel="noopener noreferrer">MDR Welt öffnen</a>.</div>';
+    }
+  }
+  loadMdrNews();
+  window.setInterval(loadMdrNews, 10 * 60 * 1000);
 })();
 </script>
 
