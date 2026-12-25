@@ -29,6 +29,17 @@ button{border:0;border-radius:12px;padding:13px 18px;background:linear-gradient(
 .toolbar{display:flex;justify-content:center;gap:12px;margin:0 0 24px;flex-wrap:wrap}.secondary{background:#20263a;color:var(--text);border:1px solid var(--line)}
 .status{text-align:center;color:var(--mute);font-size:14px;margin:28px 0}
 footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;color:var(--mute);font-size:13px}
+
+.tools-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:20px;margin-top:24px}
+.tool-panel{padding:22px;background:linear-gradient(145deg,#191e32,#111522);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 40px #0003;min-width:0}
+.tool-panel h2{margin:0 0 8px;font-size:21px}.tool-sub{color:var(--mute);font-size:13px;line-height:1.5;margin:0 0 16px}
+.chat-log{height:310px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:12px;background:#090c16;border:1px solid var(--line);border-radius:14px}
+.chat-message{padding:10px 12px;border-radius:12px;background:#1a2035;overflow-wrap:anywhere}.chat-message b{display:block;color:var(--cyan);font-size:12px;margin-bottom:4px}.chat-message p{margin:0;white-space:pre-wrap;line-height:1.45}.chat-message time{display:block;color:var(--mute);font-size:10px;margin-top:5px}
+.chat-form{display:flex;gap:8px;margin-top:10px}.chat-form input{flex:1;min-width:0;margin:0}.chat-form button{white-space:nowrap}
+.voice-state{display:flex;align-items:center;gap:10px;color:var(--soft);margin:14px 0}.voice-dot{width:10px;height:10px;border-radius:50%;background:#68718c;box-shadow:0 0 0 4px #68718c22}.voice-dot.live{background:#45e6a3;box-shadow:0 0 0 4px #45e6a322,0 0 14px #45e6a3}
+.voice-actions{display:flex;gap:9px;flex-wrap:wrap}.voice-actions button{flex:1;min-width:125px}.voice-actions button:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+.voice-users{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.voice-user{font-size:12px;padding:8px 11px;background:#20263a;border:1px solid var(--line);border-radius:99px;color:var(--soft)}
+.voice-note{font-size:12px;color:var(--mute);line-height:1.5;margin-top:14px}
 .hidden{display:none!important}@keyframes rise{from{opacity:0;transform:translateY(22px);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
 @media(max-width:560px){.hero{padding-top:48px}.team-card{padding:18px}.avatar{width:72px;height:72px}.panel{padding:22px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
@@ -45,6 +56,23 @@ footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);display
 <section id="inside" class="hidden">
 <div class="toolbar"><span id="accessLabel" class="status"></span><button class="secondary" id="lockButton" type="button">Abmelden</button></div>
 <div class="team-grid" id="team-list" aria-live="polite"></div><p class="status" id="team-status"></p>
+<div class="tools-grid">
+ <section class="tool-panel" aria-labelledby="chatTitle">
+  <h2 id="chatTitle">💬 Team-Chat</h2><p class="tool-sub">Schreibt miteinander – Nachrichten werden für das Team gespeichert.</p>
+  <div id="chatLog" class="chat-log" aria-live="polite"><p class="status">Chat wird geladen …</p></div>
+  <form id="chatForm" class="chat-form"><input id="chatInput" maxlength="1000" autocomplete="off" placeholder="Nachricht schreiben …" required><button type="submit">Senden</button></form>
+  <p id="chatError" class="error" role="alert"></p>
+ </section>
+ <section class="tool-panel" aria-labelledby="voiceTitle">
+  <h2 id="voiceTitle">🎙️ Team-Sprachkanal</h2><p class="tool-sub">Tretet dem Sprachkanal bei und sprecht direkt im Browser miteinander.</p>
+  <div class="voice-state"><span id="voiceDot" class="voice-dot"></span><span id="voiceStatus">Du bist nicht im Sprachkanal.</span></div>
+  <div class="voice-actions"><button id="voiceJoin" type="button">Sprachkanal beitreten</button><button id="voiceMute" class="secondary" type="button" disabled>Mikrofon stummschalten</button><button id="voiceLeave" class="secondary" type="button" disabled>Verlassen</button></div>
+  <div id="voiceUsers" class="voice-users"></div>
+  <div id="remoteAudios"></div>
+  <p class="voice-note">Beim ersten Beitritt fragt dein Browser nach Mikrofon-Zugriff. Die kostenlose Verbindung nutzt WebRTC direkt zwischen den Geräten; je nach Netzwerk kann die Verbindung ohne TURN-Server eingeschränkt sein.</p>
+  <p id="voiceError" class="error" role="alert"></p>
+ </section>
+</div>
 </section>
 <footer><span>© MALVO.EU RADIO · Dein Sound. Dein Moment!</span><a href="/impressum">Impressum</a></footer>
 </main>
@@ -57,6 +85,7 @@ async function showTeam(){
   const response=await fetch('/api/team/members',{cache:'no-store'});if(!response.ok)throw new Error('Deine Team-Sitzung ist abgelaufen. Bitte melde dich erneut an.');
   const data=await response.json(),members=data.djs||[];
   document.getElementById('accessLabel').textContent='Angemeldet: '+(data.access_label||'Team');
+  teamCsrf=data.csrf||teamCsrf;startTeamTools();
   if(!members.length){teamList.replaceChildren(make('p','status','Noch keine Teammitglieder angelegt.'));return}
   teamList.replaceChildren(...members.map((member,index)=>{
    const card=make('article','team-card');card.style.animationDelay=Math.min(index*90,600)+'ms';
@@ -71,13 +100,110 @@ async function showTeam(){
   teamStatus.textContent=members.length+' Teammitglied'+(members.length===1?'':'er')+' angemeldet';
  }catch(e){inside.classList.add('hidden');gate.classList.remove('hidden');errorBox.textContent=e.message}
 }
+
+let teamCsrf='',chatLastId=0,chatTimer=null,voiceTimer=null,signalTimer=null,voiceStream=null,voicePeerId='',signalLastId=0;
+const voicePeers=new Map(),pendingCandidates=new Map();
+const teamHeaders=()=>({'Content-Type':'application/json','X-Team-CSRF':teamCsrf});
+const chatLog=document.getElementById('chatLog');
+function addChatMessage(m){
+ const wrap=make('article','chat-message'),who=make('b','',m.display_name||'Team'),body=make('p','',m.message||''),time=make('time','',m.created_at?new Date(m.created_at).toLocaleString('de-DE'):'');
+ wrap.append(who,body,time);chatLog.append(wrap);chatLog.scrollTop=chatLog.scrollHeight;
+}
+async function loadChat(){
+ try{const r=await fetch('/api/team/chat?after='+chatLastId,{cache:'no-store'});if(!r.ok)throw new Error('Chat ist gerade nicht erreichbar.');const d=await r.json();(d.messages||[]).forEach(m=>{chatLastId=Math.max(chatLastId,Number(m.id)||0);addChatMessage(m)})}
+ catch(e){document.getElementById('chatError').textContent=e.message}
+}
+async function sendChat(e){
+ e.preventDefault();const input=document.getElementById('chatInput'),message=input.value.trim();if(!message)return;
+ const button=e.currentTarget.querySelector('button');button.disabled=true;
+ try{const r=await fetch('/api/team/chat',{method:'POST',headers:teamHeaders(),body:JSON.stringify({message})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Nachricht konnte nicht gesendet werden.');input.value='';await loadChat()}
+ catch(err){document.getElementById('chatError').textContent=err.message}
+ finally{button.disabled=false;input.focus()}
+}
+document.getElementById('chatForm').addEventListener('submit',sendChat);
+function voiceStatus(text,live=false){document.getElementById('voiceStatus').textContent=text;document.getElementById('voiceDot').classList.toggle('live',live)}
+function showVoiceUsers(peers){const box=document.getElementById('voiceUsers');box.replaceChildren(...peers.map(p=>make('span','voice-user','🎧 '+p.display_name)))}
+async function sendSignal(to_peer,kind,payload={}){
+ const r=await fetch('/api/team/voice/signal',{method:'POST',headers:teamHeaders(),body:JSON.stringify({to_peer,kind,payload})});
+ if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'Sprachsignal konnte nicht gesendet werden.')}
+}
+async function getPeer(peerId){
+ if(voicePeers.has(peerId))return voicePeers.get(peerId);
+ const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+ const state={pc,stream:null,connected:false};
+ voicePeers.set(peerId,state);
+ voiceStream.getTracks().forEach(track=>pc.addTrack(track,voiceStream));
+ pc.onicecandidate=e=>{if(e.candidate)sendSignal(peerId,'candidate',e.candidate.toJSON()).catch(err=>document.getElementById('voiceError').textContent=err.message)};
+ pc.ontrack=e=>{
+  let audio=document.getElementById('audio-'+peerId);
+  if(!audio){audio=document.createElement('audio');audio.id='audio-'+peerId;audio.autoplay=true;audio.playsInline=true;document.getElementById('remoteAudios').append(audio)}
+  audio.srcObject=e.streams[0];
+ };
+ pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'||pc.connectionState==='closed'||pc.connectionState==='disconnected'){if(pc.connectionState!=='disconnected')removePeer(peerId)}};
+ return state;
+}
+async function startOffer(peerId){
+ const state=await getPeer(peerId),offer=await state.pc.createOffer();await state.pc.setLocalDescription(offer);await sendSignal(peerId,'offer',state.pc.localDescription.toJSON());
+}
+async function processSignal(s){
+ const state=await getPeer(s.from_peer),pc=state.pc;
+ if(s.kind==='offer'){
+  await pc.setRemoteDescription(new RTCSessionDescription(s.payload));
+  const queued=pendingCandidates.get(s.from_peer)||[];for(const c of queued)await pc.addIceCandidate(new RTCIceCandidate(c));pendingCandidates.delete(s.from_peer);
+  const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await sendSignal(s.from_peer,'answer',pc.localDescription.toJSON());
+ }else if(s.kind==='answer'){
+  if(pc.signalingState==='have-local-offer'){await pc.setRemoteDescription(new RTCSessionDescription(s.payload));const queued=pendingCandidates.get(s.from_peer)||[];for(const c of queued)await pc.addIceCandidate(new RTCIceCandidate(c));pendingCandidates.delete(s.from_peer)}
+ }else if(s.kind==='candidate'){
+  if(pc.remoteDescription)await pc.addIceCandidate(new RTCIceCandidate(s.payload));
+  else{const q=pendingCandidates.get(s.from_peer)||[];q.push(s.payload);pendingCandidates.set(s.from_peer,q)}
+ }else if(s.kind==='leave'){removePeer(s.from_peer)}
+}
+function removePeer(peerId){const state=voicePeers.get(peerId);if(state){state.pc.close();voicePeers.delete(peerId)}const audio=document.getElementById('audio-'+peerId);if(audio)audio.remove()}
+async function pollVoice(){
+ if(!voiceStream)return;
+ try{
+  const r=await fetch('/api/team/voice/heartbeat',{method:'POST',headers:teamHeaders(),body:'{}'});if(!r.ok)throw new Error('Verbindung zum Sprachkanal verloren.');const d=await r.json();voicePeerId=d.peer_id;const peers=d.peers||[];showVoiceUsers(peers);
+  for(const p of peers){if(!voicePeers.has(p.peer_id)&&voicePeerId<p.peer_id)await startOffer(p.peer_id)}
+  const sr=await fetch('/api/team/voice/signals?after='+signalLastId,{cache:'no-store'});if(!sr.ok)throw new Error('Sprachsignale konnten nicht geladen werden.');const sd=await sr.json();
+  for(const s of sd.signals||[]){signalLastId=Math.max(signalLastId,Number(s.id)||0);await processSignal(s)}
+  voiceStatus('Im Sprachkanal · '+(peers.length+1)+' verbunden',true);
+ }catch(e){document.getElementById('voiceError').textContent=e.message}
+}
+async function joinVoice(){
+ const btn=document.getElementById('voiceJoin');btn.disabled=true;document.getElementById('voiceError').textContent='';
+ try{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Mikrofonzugriff wird hier nicht unterstützt. Bitte die Seite über HTTPS öffnen.');
+  voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+  document.getElementById('voiceMute').disabled=false;document.getElementById('voiceLeave').disabled=false;
+  voiceStatus('Verbinde mit dem Sprachkanal …',true);await pollVoice();
+  voiceTimer=setInterval(pollVoice,10000);signalTimer=setInterval(pollVoice,2500);
+ }catch(e){if(voiceStream){voiceStream.getTracks().forEach(x=>x.stop());voiceStream=null}voiceStatus('Du bist nicht im Sprachkanal.');document.getElementById('voiceError').textContent=e.message;btn.disabled=false}
+}
+async function leaveVoice(){
+ if(voiceTimer)clearInterval(voiceTimer);if(signalTimer)clearInterval(signalTimer);voiceTimer=signalTimer=null;
+ try{await fetch('/api/team/voice/leave',{method:'POST',headers:teamHeaders(),body:'{}'})}catch(e){}
+ for(const id of [...voicePeers.keys()])removePeer(id);
+ if(voiceStream){voiceStream.getTracks().forEach(x=>x.stop());voiceStream=null}
+ document.getElementById('remoteAudios').replaceChildren();document.getElementById('voiceUsers').replaceChildren();
+ document.getElementById('voiceJoin').disabled=false;document.getElementById('voiceMute').disabled=true;document.getElementById('voiceMute').textContent='Mikrofon stummschalten';document.getElementById('voiceLeave').disabled=true;
+ voiceStatus('Du bist nicht im Sprachkanal.');
+}
+document.getElementById('voiceJoin').addEventListener('click',joinVoice);
+document.getElementById('voiceLeave').addEventListener('click',leaveVoice);
+document.getElementById('voiceMute').addEventListener('click',()=>{
+ if(!voiceStream)return;const track=voiceStream.getAudioTracks()[0];if(!track)return;track.enabled=!track.enabled;
+ document.getElementById('voiceMute').textContent=track.enabled?'Mikrofon stummschalten':'Mikrofon aktivieren';
+});
+function startTeamTools(){teamCsrf=window.teamCsrfToken||teamCsrf;chatLastId=0;chatLog.replaceChildren();loadChat();if(chatTimer)clearInterval(chatTimer);chatTimer=setInterval(loadChat,3000)}
+function stopTeamTools(){if(chatTimer)clearInterval(chatTimer);chatTimer=null;leaveVoice()}
+
 document.getElementById('unlockForm').addEventListener('submit',async e=>{
  e.preventDefault();errorBox.textContent='';
  const button=e.currentTarget.querySelector('button');button.disabled=true;button.textContent='Prüfe Code …';
- try{const response=await fetch('/api/team/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:document.getElementById('teamCode').value})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Zugang verweigert.');document.getElementById('teamCode').value='';await showTeam()}
+ try{const response=await fetch('/api/team/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:document.getElementById('teamCode').value})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Zugang verweigert.');teamCsrf=data.csrf||'';document.getElementById('teamCode').value='';await showTeam()}
  catch(err){errorBox.textContent=err.message}
  finally{button.disabled=false;button.textContent='Team-Bereich öffnen'}
 });
-document.getElementById('lockButton').addEventListener('click',async()=>{await fetch('/api/team/lock',{method:'POST'});inside.classList.add('hidden');gate.classList.remove('hidden');teamList.replaceChildren();errorBox.textContent='Du wurdest abgemeldet.'});
-(async()=>{try{const r=await fetch('/api/team/status',{cache:'no-store'}),d=await r.json();if(d.unlocked)await showTeam()}catch(e){} })();
+document.getElementById('lockButton').addEventListener('click',async()=>{await stopTeamTools();await fetch('/api/team/lock',{method:'POST'});teamCsrf='';inside.classList.add('hidden');gate.classList.remove('hidden');teamList.replaceChildren();errorBox.textContent='Du wurdest abgemeldet.'});
+(async()=>{try{const r=await fetch('/api/team/status',{cache:'no-store'}),d=await r.json();if(d.unlocked){teamCsrf=d.csrf||'';await showTeam()}}catch(e){} })();
 </script></body></html>
