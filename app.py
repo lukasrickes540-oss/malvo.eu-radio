@@ -1,4 +1,5 @@
 import io
+import base64
 import json
 import os
 import re
@@ -13,6 +14,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 import pymysql
 import pyotp
+import qrcode
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
 from dotenv import load_dotenv
@@ -32,10 +34,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "48ba472486b310340a01d86622dd376332d6048ebe0c6ec78b4cfd9910c76196").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -700,9 +702,10 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <p id="twoFactorStatus">2FA-Status wird geladen …</p>
 <button class="primary" id="twoFactorSetupButton" onclick="setupTwoFactor()">2FA einrichten</button>
 <div id="twoFactorSetup" class="hidden">
-<label for="twoFactorSecret">Geheimer Einrichtungsschlüssel (in der Authenticator-App manuell hinzufügen)</label>
-<input id="twoFactorSecret" readonly autocomplete="off">
-<p class="muted">Konto/Name: MALVO.EU RADIO · Typ: zeitbasierter Code (TOTP). Speichere den Schlüssel sicher und teile ihn niemals.</p>
+<h4>QR-Code mit deiner Authenticator-App scannen</h4>
+<div class="two-factor-qr-wrap"><img id="twoFactorQr" alt="Persönlicher 2FA-Einrichtungs-QR-Code" width="220" height="220"></div>
+<p class="muted">Öffne Google Authenticator, Microsoft Authenticator oder eine kompatible App und scanne den QR-Code. Teile ihn niemals.</p>
+<details><summary>Geheimen Schlüssel manuell eingeben</summary><label for="twoFactorSecret">Geheimer Einrichtungsschlüssel</label><input id="twoFactorSecret" readonly autocomplete="off"></details>
 <label for="twoFactorSetupCode">Code aus der Authenticator-App bestätigen</label>
 <input id="twoFactorSetupCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-stelliger Code">
 <button class="primary" onclick="enableTwoFactor()">2FA aktivieren</button>
@@ -785,7 +788,7 @@ async function createKey(){try{let d=await api('/api/admin/api-keys',{method:'PO
 async function revokeKey(id){try{await api('/api/admin/api-keys/'+id,{method:'DELETE'});await keys()}catch(e){note(e.message)}}
 async function changeAdminPassword(){try{await api('/api/auth/password',{method:'POST',body:JSON.stringify({old_password:oldAdminPassword.value,new_password:newAdminPassword.value})});oldAdminPassword.value='';newAdminPassword.value='';note('Admin-Passwort wurde geändert.');await audit()}catch(e){note(e.message)}}
 async function securityStatus(){try{const d=await api('/api/auth/2fa/status');twoFactorStatus.textContent=d.enabled?'2FA ist aktiviert. Beim Login wird ein Authenticator-Code verlangt.':'2FA ist noch nicht aktiviert.';twoFactorSetupButton.classList.toggle('hidden',d.enabled);twoFactorDisable.classList.toggle('hidden',!d.enabled);if(d.enabled)twoFactorSetup.classList.add('hidden')}catch(e){twoFactorStatus.textContent=e.message}}
-async function setupTwoFactor(){try{const d=await api('/api/auth/2fa/setup',{method:'POST',body:'{}'});twoFactorSecret.value=d.secret;twoFactorSetup.classList.remove('hidden');twoFactorSetupCode.value='';note('Einrichtungsschlüssel erstellt. Jetzt in deiner Authenticator-App hinzufügen.')}catch(e){note(e.message)}}
+async function setupTwoFactor(){try{const d=await api('/api/auth/2fa/setup',{method:'POST',body:'{}'});twoFactorSecret.value=d.secret;document.getElementById('twoFactorQr').src=d.qr_data_url;twoFactorSetup.classList.remove('hidden');twoFactorSetupCode.value='';note('QR-Code erstellt. Jetzt mit deiner Authenticator-App scannen.')}catch(e){note(e.message)}}
 async function enableTwoFactor(){try{const d=await api('/api/auth/2fa/enable',{method:'POST',body:JSON.stringify({code:twoFactorSetupCode.value})});csrf=d.csrf_token;twoFactorSetupCode.value='';await securityStatus();note('2FA wurde aktiviert. Bewahre deinen Einrichtungsschlüssel sicher auf.')}catch(e){note(e.message)}}
 async function disableTwoFactor(){try{await api('/api/auth/2fa/disable',{method:'POST',body:JSON.stringify({password:twoFactorDisablePassword.value,code:twoFactorDisableCode.value})});twoFactorDisablePassword.value='';twoFactorDisableCode.value='';await securityStatus();note('2FA wurde deaktiviert.')}catch(e){note(e.message)}}
 async function audit(){let d=await api('/api/admin/audit');auditList.innerHTML=d.logs.map(x=>`<p>${esc(x.created_at)} · <b>${esc(x.actor)}</b> · ${esc(x.action)} · ${esc(x.details||'')} · IP: ${esc(x.ip_address||'unbekannt')}</p>`).join('')||'Keine Einträge'}
@@ -1407,7 +1410,11 @@ def two_factor_setup():
     secret = pyotp.random_base32()
     session["pending_2fa_secret"] = secret
     uri = pyotp.TOTP(secret).provisioning_uri(name=current_user(), issuer_name="MALVO.EU RADIO")
-    return jsonify(secret=secret, provisioning_uri=uri)
+    image = qrcode.make(uri)
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    qr_data_url = "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+    return jsonify(secret=secret, provisioning_uri=uri, qr_data_url=qr_data_url)
 
 
 @app.post("/api/auth/2fa/enable")
