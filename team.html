@@ -54,7 +54,7 @@ footer{margin-top:20px;padding:15px 20px;border-top:1px solid #174b9b;border-bot
 @media(max-width:760px){.wrap{width:min(100% - 22px,620px);padding-top:8px}header{height:auto;min-height:68px}.topnav{display:none}.hero{min-height:190px;padding:24px 18px}.hero-icon{width:76px;height:90px;font-size:45px}.mic-art,.onair{display:none}.hero:after{right:-100px}.layout{grid-template-columns:1fr}.sidebar{order:2}.maincol{order:1}.profile{display:none}.side-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.side-brand{display:none}.toolbar{margin-top:0}.panel{margin:28px auto;padding:22px}}
 @media(max-width:420px){.team-grid{grid-template-columns:1fr}.voice-actions button{min-width:100%}.chat-form{flex-direction:column}.chat-form button{width:100%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-</style>
+.voice-permissions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;width:100%;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1)}.voice-permissions strong{width:100%;font-size:13px}.voice-role-option{display:inline-flex;align-items:center;gap:5px;font-size:13px}.voice-permissions small{opacity:.7;font-size:11px}</style>
 </head>
 <body><main class="wrap">
 <header><a class="logo" href="/">MALVO.EU <span>RADIO</span></a><nav class="topnav" aria-label="Hauptnavigation"><a href="/">⌂ Startseite</a><a href="/#player">♫ Player</a><a href="/#schedule">▦ Sendeplan</a><a href="/#wishes">☆ Wünsche</a><a href="/#news">▣ News</a><a href="/#community">♟ Community</a><a href="/#applications">➤ Applications</a><a class="team-link active" href="/team">♟ Team-Bereich <span style="color:#00e69a">●</span></a></nav></header>
@@ -83,7 +83,7 @@ footer{margin-top:20px;padding:15px 20px;border-top:1px solid #174b9b;border-bot
   <div class="discord-voice">
    <aside class="voice-channel-list"><div class="voice-channel-label">SPRACHKANÄLE</div><div id="voiceChannelList"></div><div id="voiceChannelAdmin" class="voice-admin hidden"><input id="newVoiceChannelName" maxlength="80" placeholder="Neuer Sprachkanal"><button id="createVoiceChannel" type="button">＋ Kanal erstellen</button></div></aside>
    <div class="voice-room">
-    <div class="voice-room-head"><strong id="voiceRoomTitle">🔊 Team-Lounge</strong><span id="voiceCount">0 verbunden</span></div><div id="voiceRoomAdmin" class="voice-admin hidden"><button id="toggleVoiceLock" type="button">🔒 Kanal sperren</button><span id="voiceLockState"></span></div>
+    <div class="voice-room-head"><strong id="voiceRoomTitle">🔊 Team-Lounge</strong><span id="voiceCount">0 verbunden</span></div><div id="voiceRoomAdmin" class="voice-admin hidden"><button id="toggleVoiceLock" type="button">🔒 Kanal sperren</button><span id="voiceLockState"></span><div class="voice-permissions"><strong>Kanalrechte – erlaubte Rollen</strong><div id="voiceRolePermissions"></div><button id="saveVoicePermissions" type="button">Rechte speichern</button><small>Owner und Admin haben immer Zugriff.</small></div></div>
     <div class="voice-state"><span id="voiceDot" class="voice-dot"></span><span id="voiceStatus">Du bist nicht im Sprachkanal.</span></div>
     <div id="voiceUsers" class="voice-users"><div class="voice-user me"><div class="voice-avatar">DU</div><b>Du</b><span class="voice-mic">Noch nicht verbunden</span></div></div>
     <div class="voice-controls"><button id="voiceJoin" type="button">🎧 Beitreten</button><button id="voiceMute" class="secondary" type="button" disabled>🎙 Mikrofon aus</button><button id="voiceLeave" class="disconnect" type="button" disabled>☎ Trennen</button></div>
@@ -270,6 +270,7 @@ document.getElementById('voiceLeave').addEventListener('click',leaveVoice);
 
 document.getElementById('createVoiceChannel').addEventListener('click',createVoiceChannel);
 document.getElementById('toggleVoiceLock').addEventListener('click',toggleVoiceLock);
+document.getElementById('saveVoicePermissions').addEventListener('click',saveVoicePermissions);
 async function loadVoiceChannels(){
  try{
   const r=await fetch('/api/team/voice/channels',{cache:'no-store'});if(!r.ok)throw new Error('Sprachkanäle konnten nicht geladen werden.');
@@ -284,7 +285,10 @@ async function loadVoiceChannels(){
    item.addEventListener('click',()=>selectVoiceChannel(Number(ch.id),ch.name,!!ch.locked));return item;
   }));
   const current=channels.find(ch=>Number(ch.id)===voiceChannelId)||channels[0];
-  if(current){voiceChannelId=Number(current.id);voiceChannelLocked=!!current.locked;document.getElementById('voiceRoomTitle').textContent=(voiceChannelLocked?'🔒 ':'🔊 ')+current.name;document.getElementById('voiceLockState').textContent=voiceChannelLocked?'Gesperrt':'Offen';document.getElementById('toggleVoiceLock').textContent=voiceChannelLocked?'🔓 Kanal entsperren':'🔒 Kanal sperren'}
+  if(current){voiceChannelId=Number(current.id);voiceChannelLocked=!!current.locked;document.getElementById('voiceRoomTitle').textContent=(voiceChannelLocked?'🔒 ':'🔊 ')+current.name;document.getElementById('voiceLockState').textContent=voiceChannelLocked?'Gesperrt':'Offen';document.getElementById('toggleVoiceLock').textContent=voiceChannelLocked?'🔓 Kanal entsperren':'🔒 Kanal sperren';
+   const permissions=document.getElementById('voiceRolePermissions');permissions.replaceChildren();
+   ['Moderator','DJ','Teammitglied'].forEach(role=>{const label=make('label','voice-role-option');const cb=document.createElement('input');cb.type='checkbox';cb.value=role;cb.checked=(current.allowed_roles||['Moderator','DJ','Teammitglied']).includes(role);label.append(cb,document.createTextNode(role));permissions.append(label)});
+  }
  }catch(e){document.getElementById('voiceError').textContent=e.message}
 }
 async function createVoiceChannel(){
@@ -294,6 +298,11 @@ async function createVoiceChannel(){
 }
 async function toggleVoiceLock(){
  try{const r=await fetch('/api/team/voice/channels/'+voiceChannelId,{method:'PATCH',headers:teamHeaders(),body:JSON.stringify({locked:!voiceChannelLocked})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Kanalstatus konnte nicht geändert werden.');voiceChannelLocked=!voiceChannelLocked;await loadVoiceChannels()}
+ catch(e){document.getElementById('voiceError').textContent=e.message}
+}
+async function saveVoicePermissions(){
+ const allowed_roles=[...document.querySelectorAll('#voiceRolePermissions input:checked')].map(input=>input.value);
+ try{const r=await fetch('/api/team/voice/channels/'+voiceChannelId,{method:'PATCH',headers:teamHeaders(),body:JSON.stringify({allowed_roles})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Rechte konnten nicht gespeichert werden.');await loadVoiceChannels();document.getElementById('voiceError').textContent='Kanalrechte wurden gespeichert.'}
  catch(e){document.getElementById('voiceError').textContent=e.message}
 }
 async function selectVoiceChannel(id,name,locked){
