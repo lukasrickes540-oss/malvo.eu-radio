@@ -31,10 +31,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "5efebdc78a1754b22130aec54d7859c95da8a962792856a38af5304b8155422e").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -356,6 +356,21 @@ def init_db():
             # sein Passwort-Hash wird dabei ausdrücklich NICHT überschrieben.
             cur.execute("UPDATE moderators SET `role`='admin' WHERE username=%s", (ADMIN_USERNAME,))
 
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS radio_live_status (
+                    id TINYINT PRIMARY KEY,
+                    is_live TINYINT(1) NOT NULL DEFAULT 0,
+                    dj_id BIGINT NULL,
+                    title VARCHAR(180) NOT NULL DEFAULT '',
+                    started_at DATETIME NULL,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                        ON UPDATE CURRENT_TIMESTAMP,
+                    CONSTRAINT fk_radio_live_dj FOREIGN KEY (dj_id)
+                        REFERENCES dj_accounts(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("INSERT IGNORE INTO radio_live_status (id,is_live,title) VALUES (1,0,'')")
+
             defaults = {
                 "radio_name": "MALVO.EU RADIO",
                 "stream_url": "https://stream.laut.fm/vexorahost",
@@ -559,7 +574,7 @@ a:hover{color:#8ce8ff}
 </nav>
 <div id="dashboard" class="page">
 <div class="dash-welcome"><div><h2>Willkommen in deiner Radio-Zentrale 👋</h2><p>Verwalte DJs, Sendungen und deine MALVO.EU RADIO-Website an einem Ort.</p></div><div class="dash-actions"><button onclick="stats()">↻ Aktualisieren</button><button onclick="document.querySelector('[data-tab=\'djs\']').click()">🎧 DJs verwalten</button><button onclick="document.querySelector('[data-tab=\'schedule\']').click()">📅 Sendeplan</button></div></div>
-<div class="grid"><div class="panel">Admin-Konten<div class="stat" id="sUsers">–</div></div><div class="panel">Aktive DJs<div class="stat" id="sDjs">–</div></div><div class="panel">Neue Musikwünsche<div class="stat" id="sWishes">–</div></div><div class="panel">Offene Support-Tickets<div class="stat" id="sTickets">–</div></div><div class="panel">Offene DJ-Bewerbungen<div class="stat" id="sApplications">–</div></div><div class="panel">Team online<div class="stat" id="sOnlineTeam">–</div></div><div class="panel">Sendungen laut Sendeplan aktuell<div class="stat" id="sLiveShows">–</div></div></div>
+<div class="grid"><div class="panel">Admin-Konten<div class="stat" id="sUsers">–</div></div><div class="panel">Aktive DJs<div class="stat" id="sDjs">–</div></div><div class="panel">Neue Musikwünsche<div class="stat" id="sWishes">–</div></div><div class="panel">Offene Support-Tickets<div class="stat" id="sTickets">–</div></div><div class="panel">Offene DJ-Bewerbungen<div class="stat" id="sApplications">–</div></div><div class="panel">Team online<div class="stat" id="sOnlineTeam">–</div></div><div class="panel">DJ aktuell wirklich LIVE<div class="stat" id="sLiveShows">–</div></div></div>
 <p class="muted" id="statsUpdated">Statistiken werden geladen …</p>
 <div class="panel"><h3>Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
 </div>
@@ -1793,6 +1808,18 @@ a:hover{color:#8ce8ff}
       <div id="email"></div>
     </div>
 
+    <div class="card" id="djLivePanel">
+      <h3>🔴 Mein Live-Status</h3>
+      <p class="sub">Mit „LIVE GEHEN“ wird dein Sendestatus auf der MALVO-Startseite angezeigt. Der Knopf startet nicht selbst den Audiostream.</p>
+      <label for="djLiveTitle">Sendungsname (optional)</label>
+      <input id="djLiveTitle" maxlength="180" placeholder="z. B. MALVO Nightmix">
+      <p id="djLiveState" class="sub" aria-live="polite">Live-Status wird geladen …</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button id="djLiveStart" type="button" onclick="startDJLive()">🔴 LIVE GEHEN</button>
+        <button id="djLiveEnd" class="ghost" type="button" onclick="stopDJLive()" hidden>LIVE BEENDEN</button>
+      </div>
+    </div>
+
     <div class="card">
       <h3>👤 Über mich</h3>
       <div id="djBioText" class="bio-box">Noch keine Beschreibung hinterlegt.</div>
@@ -1871,10 +1898,14 @@ function show(d){
   $('djBioInput').value=d.bio||'';
   $('djAvatarPreview').src=d.avatar_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22104%22 height=%22104%22%3E%3Crect width=%22104%22 height=%22104%22 rx=%2252%22 fill=%22%231b2036%22/%3E%3Ctext x=%2252%22 y=%2263%22 text-anchor=%22middle%22 font-size=%2240%22 fill=%22%2322e3ff%22%3E'+encodeURIComponent((d.display_name||'DJ').trim().slice(0,1).toUpperCase())+'%3C/text%3E%3C/svg%3E';
   loadDJSchedule();
+  loadDJLiveStatus();
 }
 async function saveDJProfile(){try{await api('/api/dj/profile',{method:'POST',body:JSON.stringify({bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';msg('Profil gespeichert.')}catch(e){msg(e.message)}}
 async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
 async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
+async function loadDJLiveStatus(){try{const d=await api('/api/dj/live');$('djLiveState').textContent=d.is_mine?'Du bist aktuell LIVE.':d.is_live?'Aktuell sendet '+(d.dj_name||'ein anderer DJ')+'.':'Du bist aktuell nicht live.';$('djLiveStart').hidden=!!d.is_live;$('djLiveEnd').hidden=!d.is_mine;$('djLiveTitle').disabled=!!d.is_live&&!d.is_mine;}catch(e){$('djLiveState').textContent=e.message}}
+async function startDJLive(){try{await api('/api/dj/live',{method:'POST',body:JSON.stringify({title:$('djLiveTitle').value})});await loadDJLiveStatus();msg('Dein LIVE-Status ist jetzt auf der Website sichtbar.')}catch(e){msg(e.message)}}
+async function stopDJLive(){try{await api('/api/dj/live/end',{method:'POST',body:'{}'});await loadDJLiveStatus();msg('Dein LIVE-Status wurde beendet.')}catch(e){msg(e.message)}}
 async function createDJShow(){try{const title=$('djShowTitle').value.trim(),starts=$('djShowStart').value,ends=$('djShowEnd').value;if(!title||!starts||!ends)throw Error('Bitte Name, Beginn und Ende ausfüllen.');await api('/api/dj/schedule',{method:'POST',body:JSON.stringify({title,starts_at:starts,ends_at:ends,description:$('djShowDescription').value})});$('djShowTitle').value='';$('djShowStart').value='';$('djShowEnd').value='';$('djShowDescription').value='';await loadDJSchedule();msg('Deine Sendung wurde in den Sendeplan eingetragen.')}catch(e){msg(e.message)}}
 async function deleteDJShow(id){if(!confirm('Diesen Sendetermin wirklich löschen?'))return;try{await api('/api/dj/schedule/'+id,{method:'DELETE'});await loadDJSchedule();msg('Sendetermin gelöscht.')}catch(e){msg(e.message)}}
 async function login(){try{await token();let d=await api('/api/dj/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});csrf=d.csrf_token;$('password').value='';show(d.dj);msg('Erfolgreich angemeldet.')}catch(e){msg(e.message)}}
@@ -1974,6 +2005,64 @@ def dj_me():
 @dj_csrf_required
 def dj_logout():
     session.clear(); return jsonify(ok=True)
+
+@app.get("/api/dj/live")
+@dj_required
+def dj_live_status():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT s.is_live,s.dj_id,s.title,s.started_at,d.display_name AS dj_name
+                           FROM radio_live_status s LEFT JOIN dj_accounts d ON d.id=s.dj_id
+                           WHERE s.id=1 AND s.started_at >= NOW() - INTERVAL 8 HOUR""")
+            row=cur.fetchone()
+    active=bool(row and row["is_live"] and row["dj_id"])
+    return jsonify(is_live=active,is_mine=bool(active and row["dj_id"]==session["dj_id"]),
+                   title=row["title"] if active else "",dj_name=row["dj_name"] if active else "")
+
+
+@app.post("/api/dj/live")
+@dj_required
+@dj_csrf_required
+@limiter.limit("10 per hour")
+def dj_start_live():
+    data=json_body()
+    title=str(data.get("title","")).strip()[:180]
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,display_name FROM dj_accounts WHERE id=%s AND active=1",(session["dj_id"],))
+            dj=cur.fetchone()
+            if not dj:
+                return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
+            cur.execute("SELECT is_live,dj_id,started_at FROM radio_live_status WHERE id=1 FOR UPDATE")
+            state=cur.fetchone()
+            if state and state["is_live"] and state["started_at"] and state["started_at"] >= datetime.now() - timedelta(hours=8) and state["dj_id"] != session["dj_id"]:
+                return jsonify(error="Ein anderer DJ ist bereits als LIVE eingetragen."),409
+            if not title:
+                cur.execute("""SELECT title FROM dj_schedule WHERE dj_id=%s AND starts_at<=NOW() AND ends_at>NOW()
+                               ORDER BY starts_at DESC LIMIT 1""",(session["dj_id"],))
+                scheduled=cur.fetchone()
+                title=(scheduled["title"] if scheduled else "Live-Sendung")
+            cur.execute("""UPDATE radio_live_status SET is_live=1,dj_id=%s,title=%s,started_at=NOW()
+                           WHERE id=1""",(session["dj_id"],title))
+    audit(f"DJ:{session['dj_id']}","dj_live_started",title)
+    return jsonify(ok=True,is_live=True,title=title,dj_name=dj["display_name"])
+
+
+@app.post("/api/dj/live/end")
+@dj_required
+@dj_csrf_required
+@limiter.limit("10 per hour")
+def dj_stop_live():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE radio_live_status SET is_live=0,dj_id=NULL,title='',started_at=NULL WHERE id=1 AND is_live=1 AND dj_id=%s",
+                        (session["dj_id"],))
+            changed=cur.rowcount
+    if not changed:
+        return jsonify(error="Du bist aktuell nicht als LIVE eingetragen."),409
+    audit(f"DJ:{session['dj_id']}","dj_live_ended","Live-Status beendet")
+    return jsonify(ok=True,is_live=False)
+
 
 @app.post("/api/dj/password")
 @dj_required
@@ -2450,6 +2539,23 @@ def public_radio_schedule():
     return jsonify(items=rows)
 
 
+@app.get("/api/site/on-air")
+def public_on_air_status():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT s.title,s.started_at,d.display_name AS dj_name
+                           FROM radio_live_status s
+                           JOIN dj_accounts d ON d.id=s.dj_id
+                           WHERE s.id=1 AND s.is_live=1 AND d.active=1
+                             AND s.started_at >= NOW() - INTERVAL 8 HOUR
+                           LIMIT 1""")
+            row=cur.fetchone()
+    if not row:
+        return jsonify(active=False)
+    return jsonify(active=True,title=row["title"],dj_name=row["dj_name"],
+                   started_at=now_iso(row["started_at"]))
+
+
 @app.post("/api/site/dj-application")
 @limiter.limit("3 per hour")
 def public_dj_application():
@@ -2586,7 +2692,8 @@ def admin_stats():
             applications = cur.fetchone()["n"]
             cur.execute("SELECT COUNT(*) AS n FROM team_online_peers WHERE last_seen >= NOW() - INTERVAL 45 SECOND")
             online_team = cur.fetchone()["n"]
-            cur.execute("SELECT COUNT(*) AS n FROM dj_schedule WHERE starts_at <= NOW() AND ends_at > NOW()")
+            cur.execute("""SELECT COUNT(*) AS n FROM radio_live_status
+                           WHERE id=1 AND is_live=1 AND started_at >= NOW() - INTERVAL 8 HOUR""")
             live_shows = cur.fetchone()["n"]
             cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 8")
             recent = cur.fetchall()
@@ -2614,7 +2721,7 @@ def admin_audit():
 @admin_required
 def admin_backup():
     tables = ["moderators", "dj_accounts", "radio_settings", "site_settings", "support_tickets",
-              "radio_wishes", "api_keys", "dj_schedule", "audit_logs", "team_access_codes",
+              "radio_wishes", "api_keys", "dj_schedule", "radio_live_status", "audit_logs", "team_access_codes",
               "team_chat_messages", "team_voice_channels", "team_voice_peers",
               "team_voice_signals", "team_online_peers"]
     export = {"format": "MALVO.EU RADIO database export", "version": 2,
