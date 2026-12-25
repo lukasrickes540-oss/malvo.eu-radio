@@ -2684,17 +2684,31 @@ def admin_audit():
 @admin_required
 def admin_backup():
     tables = ["moderators", "dj_accounts", "radio_settings", "site_settings", "support_tickets",
-              "radio_wishes", "api_keys", "dj_schedule", "audit_logs"]
-    export = {"created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+              "radio_wishes", "api_keys", "dj_schedule", "audit_logs", "team_access_codes",
+              "team_chat_messages", "team_voice_channels", "team_voice_peers",
+              "team_voice_signals", "team_online_peers"]
+    export = {"format": "MALVO.EU RADIO database export", "version": 2,
+              "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
+    import base64
     with db() as conn:
         with conn.cursor() as cur:
             for table in tables:
                 cur.execute(f"SELECT * FROM `{table}`")
                 rows = cur.fetchall()
-                export["tables"][table] = [
-                    {k: (v.isoformat() if isinstance(v, (datetime,)) else v) for k, v in row.items()}
-                    for row in rows
-                ]
+                clean_rows = []
+                for row in rows:
+                    clean = {}
+                    for key, value in row.items():
+                        if isinstance(value, datetime):
+                            clean[key] = value.isoformat()
+                        elif isinstance(value, (bytes, bytearray, memoryview)):
+                            clean[key] = {"encoding": "base64", "data": base64.b64encode(bytes(value)).decode("ascii")}
+                        else:
+                            clean[key] = value
+                    clean_rows.append(clean)
+                export["tables"][table] = clean_rows
+    payload = json.dumps(export, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+    export["sha256"] = hashlib.sha256(payload).hexdigest()
     payload = json.dumps(export, ensure_ascii=False, indent=2, default=str).encode("utf-8")
     memory_file = io.BytesIO(payload)
     memory_file.seek(0)
