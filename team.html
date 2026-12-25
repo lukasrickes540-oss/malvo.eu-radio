@@ -36,7 +36,7 @@ button{border:1px solid #164c9b;border-radius:11px;padding:11px 16px;background:
 .panel{max-width:510px;margin:55px auto;padding:30px;background:linear-gradient(145deg,#101a3b,#080d20);border:1px solid #1675db;border-radius:20px;box-shadow:0 0 36px #006dff28;animation:rise .65s both}
 .panel h2{text-align:center;margin:0 0 10px}.panel p{color:var(--soft);text-align:center;line-height:1.55}
 label{display:block;margin:18px 0 8px;color:var(--soft);font-size:14px}input{width:100%;padding:13px 14px;border-radius:11px;border:1px solid #214b94;background:#050a1b;color:var(--text);font:inherit;outline:none}input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #35d8ff20}.error{min-height:22px;color:#ff8adf!important;font-size:14px}
-.team-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:16px}.team-card{display:flex;align-items:center;gap:10px;padding:9px;background:#0a1531;border:1px solid #173b78;border-radius:12px;animation:rise .65s both}.team-card:hover{border-color:var(--cyan);box-shadow:0 0 16px #00aaff22}
+.online-box{margin-top:14px;padding:12px;border:1px solid #174b9b;border-radius:12px;background:#07132b}.online-box h3{margin:0 0 10px;font-size:13px}.online-list{display:grid;gap:7px}.online-person{display:flex;align-items:center;gap:8px;font-size:12px;color:#dce7ff}.online-person .online-dot{width:8px;height:8px;border-radius:50%;background:#00e69a;box-shadow:0 0 10px #00e69a}.online-person small{color:#8da5c8;margin-left:auto}.team-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:16px}.team-card{display:flex;align-items:center;gap:10px;padding:9px;background:#0a1531;border:1px solid #173b78;border-radius:12px;animation:rise .65s both}.team-card:hover{border-color:var(--cyan);box-shadow:0 0 16px #00aaff22}
 .avatar{width:38px;height:38px;flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:linear-gradient(135deg,var(--cyan),var(--pink));color:#090b16;font-size:14px;font-weight:700;border:1px solid #35d8ff88}.info{min-width:0;display:flex;flex-direction:column;gap:3px}.info h2{font-size:13px;margin:0;overflow-wrap:anywhere}.info .role{font-size:10px;padding:0;border:0;background:none;color:var(--cyan);margin:0}.detail{color:var(--soft);font-size:11px;line-height:1.4}
 .tools-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(310px,.85fr);gap:18px;margin-top:0}
 .tool-panel{padding:20px;background:linear-gradient(145deg,#08142fef,#070b1eee);border:1px solid #1372d5;border-radius:18px;box-shadow:0 0 24px #006dff20;min-width:0;position:relative;overflow:hidden}
@@ -66,9 +66,9 @@ footer{margin-top:20px;padding:15px 20px;border-top:1px solid #174b9b;border-bot
 </section>
 <section id="inside" class="hidden">
 <div class="layout">
-<aside class="sidebar"><div class="profile"><div class="profile-avatar">🐺</div><strong>MALVO.EU RADIO</strong><span class="role">♛ Teammitglied</span></div>
+<aside class="sidebar"><div class="profile"><div class="profile-avatar">🐺</div><strong>MALVO.EU RADIO</strong><span id="myTeamRole" class="role">♛ Teammitglied</span></div>
 <nav class="side-nav" aria-label="Team-Navigation"><a class="active" href="#teamOverview">⌂ Team-Übersicht</a><a href="#chatTitle">▣ Team-Chat</a><a href="#voiceTitle">♬ Voice-Kanal</a><a href="#team-list">♟ Teammitglieder</a><a href="#teamSettings">⚙ Einstellungen</a><a class="back" href="/">← Zurück zur Seite</a><button id="lockButton" type="button">↪ Abmelden</button></nav>
-<div id="team-list" class="team-grid" aria-live="polite"></div><p id="team-status" class="status" style="text-align:center"></p><div class="side-brand">▥ ▥ ▥ ▥ ▥<b>MALVO.EU RADIO</b>Dein Team. Deine Stimme.</div></aside>
+<div class="online-box"><h3>🟢 Gerade online</h3><div id="online-list" class="online-list"><span class="status">Lade Online-Status …</span></div></div><div id="team-list" class="team-grid" aria-live="polite"></div><p id="team-status" class="status" style="text-align:center"></p><div class="side-brand">▥ ▥ ▥ ▥ ▥<b>MALVO.EU RADIO</b>Dein Team. Deine Stimme.</div></aside>
 <div class="maincol" id="teamOverview">
 <div class="toolbar"><span id="accessLabel" class="status"></span><span class="status">● Geschützter Team-Bereich</span></div>
 <div class="tools-grid">
@@ -107,7 +107,7 @@ async function showTeam(){
   const response=await fetch('/api/team/members',{cache:'no-store'});if(!response.ok)throw new Error('Deine Team-Sitzung ist abgelaufen. Bitte melde dich erneut an.');
   const data=await response.json(),members=data.djs||[];
   document.getElementById('accessLabel').textContent='Angemeldet: '+(data.access_label||'Team');
-  teamCsrf=data.csrf||teamCsrf;startTeamTools();
+  teamCsrf=data.csrf||teamCsrf;document.getElementById('myTeamRole').textContent='♛ '+(data.role||'Teammitglied');startTeamTools();
   if(!members.length){teamList.replaceChildren(make('p','status','Noch keine Teammitglieder angelegt.'));return}
   teamList.replaceChildren(...members.map((member,index)=>{
    const card=make('article','team-card');card.style.animationDelay=Math.min(index*90,600)+'ms';
@@ -123,7 +123,9 @@ async function showTeam(){
  }catch(e){inside.classList.add('hidden');gate.classList.remove('hidden');errorBox.textContent=e.message}
 }
 
-let teamCsrf='',chatLastId=0,chatTimer=null,voiceTimer=null,signalTimer=null,voiceStream=null,voicePeerId='',signalLastId=0;
+let teamCsrf='',chatLastId=0,chatTimer=null,voiceTimer=null,signalTimer=null,voiceStream=null,voicePeerId='',signalLastId=0,onlineTimer=null,seenOnline=new Set(),onlineFirstLoad=true;
+function playJoinTone(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(740,ctx.currentTime);osc.frequency.setValueAtTime(990,ctx.currentTime+.12);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.12,ctx.currentTime+.025);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.32);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.34);osc.onended=()=>ctx.close()}catch(e){}}
+async function pollOnline(){try{const r=await fetch('/api/team/presence',{method:'POST',headers:teamHeaders(),body:'{}',cache:'no-store'});if(!r.ok)return;const d=await r.json(),peers=d.peers||[],list=document.getElementById('online-list'),ids=new Set(peers.map(p=>p.peer_id));if(!onlineFirstLoad&&peers.some(p=>!seenOnline.has(p.peer_id)&&p.peer_id!==d.peer_id))playJoinTone();seenOnline=ids;onlineFirstLoad=false;list.replaceChildren(...peers.map(p=>{const row=make('div','online-person');row.append(make('span','online-dot'),make('span','',p.display_name||'Teammitglied'),make('small','',p.role||'Teammitglied'));return row}));if(!peers.length)list.append(make('span','status','Niemand online.'))}catch(e){}}
 const voicePeers=new Map(),pendingCandidates=new Map();
 let voiceAudioContext=null,voiceMeters=new Map(),voiceMeterFrame=0;
 const teamHeaders=()=>({'Content-Type':'application/json','X-Team-CSRF':teamCsrf});
@@ -255,8 +257,8 @@ document.getElementById('voiceMute').addEventListener('click',()=>{
  if(!voiceStream)return;const track=voiceStream.getAudioTracks()[0];if(!track)return;track.enabled=!track.enabled;
  document.getElementById('voiceMute').textContent=track.enabled?'🎙 Mikrofon aus':'🔇 Mikrofon an';const ownMic=document.querySelector('.voice-user.me .voice-mic');if(ownMic)ownMic.textContent=track.enabled?'🎙 Mikrofon aktiv':'🔇 Stummgeschaltet';
 });
-function startTeamTools(){teamCsrf=window.teamCsrfToken||teamCsrf;chatLastId=0;chatLog.replaceChildren();loadChat();if(chatTimer)clearInterval(chatTimer);chatTimer=setInterval(loadChat,3000)}
-function stopTeamTools(){if(chatTimer)clearInterval(chatTimer);chatTimer=null;leaveVoice()}
+function startTeamTools(){teamCsrf=window.teamCsrfToken||teamCsrf;chatLastId=0;chatLog.replaceChildren();loadChat();if(chatTimer)clearInterval(chatTimer);chatTimer=setInterval(loadChat,3000);onlineFirstLoad=true;seenOnline=new Set();pollOnline();if(onlineTimer)clearInterval(onlineTimer);onlineTimer=setInterval(pollOnline,10000)}
+function stopTeamTools(){if(chatTimer)clearInterval(chatTimer);if(onlineTimer)clearInterval(onlineTimer);chatTimer=onlineTimer=null;leaveVoice()}
 
 document.getElementById('unlockForm').addEventListener('submit',async e=>{
  e.preventDefault();errorBox.textContent='';
