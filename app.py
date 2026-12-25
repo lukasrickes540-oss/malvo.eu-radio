@@ -885,6 +885,9 @@ def team_voice_channels_list():
             cur.execute("""SELECT channel_id,COUNT(*) AS count FROM team_voice_peers
                            WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 30 SECOND) GROUP BY channel_id""")
             counts = {int(row["channel_id"]): int(row["count"]) for row in cur.fetchall()}
+    member_role = str(session.get("team_role") or "Teammitglied")
+    is_manager = member_role in ("Owner", "Admin")
+    visible_channels = []
     for channel in channels:
         channel["id"] = int(channel["id"])
         channel["locked"] = bool(channel["locked"])
@@ -892,8 +895,11 @@ def team_voice_channels_list():
             channel["allowed_roles"] = json.loads(channel.get("allowed_roles") or "[]")
         except (TypeError, ValueError):
             channel["allowed_roles"] = ["Moderator", "DJ", "Teammitglied"]
-        channel["count"] = counts.get(channel["id"], 0)
-    return jsonify(channels=channels, role=session.get("team_role", "Teammitglied"))
+        # Normale Teammitglieder erhalten nur Kanäle, für deren Rolle sie freigeschaltet sind.
+        if is_manager or member_role in channel["allowed_roles"]:
+            channel["count"] = counts.get(channel["id"], 0)
+            visible_channels.append(channel)
+    return jsonify(channels=visible_channels, role=member_role)
 
 
 def team_voice_manager_required():
