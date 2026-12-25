@@ -41,8 +41,6 @@ APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 # Beispiel: TEAM_ACCESS_CODES=studio:Geheim123,gast:GastCode99
 TEAM_ACCESS_CODES_RAW = os.environ.get("TEAM_ACCESS_CODES", "").strip()
 TEAM_SESSION_HOURS = max(1, min(168, int(os.environ.get("TEAM_SESSION_HOURS", "12") or "12")))
-# Bot darf Team-Codes erzeugen und ausgeben (langer Zufallswert, nur serverseitig)
-TEAM_BOT_API_KEY = os.environ.get("TEAM_BOT_API_KEY", "").strip()
 RADIO_PUBLIC_URL = os.environ.get("RADIO_PUBLIC_URL", "https://malvo-eu-radio.ethiodeploy.app").rstrip("/")
 
 
@@ -586,7 +584,7 @@ a:hover{color:#8ce8ff}
 <div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
 <div id="teamcodes" class="page hidden"><div class="panel"><h2>🔐 Team-Zugang verwalten</h2><p class="muted">Diese Codes schützen ausschließlich die Team-Seite unter /team. Sie ändern nichts am DJ-Portal oder Admin-Login.</p><div class="row"><div><label>Name / Person</label><input id="teamCodeLabel" maxlength="80" placeholder="z. B. Team Lukas"></div><div><label>Zugangscode (mind. 6 Zeichen)</label><input id="teamCodeValue" type="password" minlength="6" autocomplete="new-password" placeholder="Neuen Code eingeben"></div><div><label>Team-Rolle</label><select id="teamCodeRole"><option>Teammitglied</option><option>DJ</option><option>Moderator</option><option>Admin</option><option>Owner</option></select></div></div><button class="primary" onclick="createTeamCode()">Team-Code erstellen</button><p class="muted">Der Code wird sicher gehasht gespeichert und kann später nicht erneut angezeigt werden. Teile ihn direkt nach dem Erstellen mit der Person.</p></div><div class="panel"><h3>Vorhandene Team-Codes</h3><div id="teamCodeList">Lade Codes …</div></div></div>
 <div id="security" class="page hidden"><div class="panel"><h2>Sicherheit & Protokoll</h2><p class="muted">Passwörter werden mit Argon2 gehasht. Sitzungen sind HTTP-only und CSRF-geschützt.</p><div id="auditList"></div></div></div>
-<div id="backup" class="page hidden"><div class="panel"><h2>Datenbank-Backup</h2><p class="muted">Erstellt einen geschützten JSON-Export der MALVO-Backend-Tabellen. Sicher aufbewahren.</p><button class="primary" onclick="backup()">Backup herunterladen</button></div></div>
+<div id="backup" class="page hidden"><div class="panel"><h2>🗄️ Backup-Center</h2><p class="muted">Exportiert Radio-, DJ-, Bewerbungs-, Support- und Team-Daten. Profilbilder werden im JSON-Backup Base64-kodiert. Das Backup wird direkt heruntergeladen und nicht dauerhaft auf dem Server gespeichert.</p><button class="primary" onclick="backup()">⬇ Vollständiges Backup herunterladen</button><p id="backupStatus" class="muted"></p><small>Backups können vertrauliche Daten enthalten. Bitte sicher aufbewahren. Eine automatische Wiederherstellung ist derzeit nicht aktiviert.</small></div></div>
 </section></main>
 <script>
 let csrf='';
@@ -648,8 +646,8 @@ async function setTeamRole(id,role){try{await api('/api/admin/team-codes/'+id,{m
 async function deleteTeamCode(id){if(!confirm('Diesen Team-Code endgültig löschen?'))return;try{await api('/api/admin/team-codes/'+id,{method:'DELETE'});await teamCodes()}catch(e){note(e.message)}}
 async function createKey(){try{let d=await api('/api/admin/api-keys',{method:'POST',body:JSON.stringify({label:apiLabel.value})});newToken.textContent='Diesen Schlüssel jetzt sicher kopieren – er wird nur einmal angezeigt: '+d.token;apiLabel.value='';await keys()}catch(e){note(e.message)}}
 async function revokeKey(id){try{await api('/api/admin/api-keys/'+id,{method:'DELETE'});await keys()}catch(e){note(e.message)}}
-async function audit(){let d=await api('/api/admin/audit');auditList.innerHTML=d.logs.map(x=>`<p>${x.created_at} · ${esc(x.actor)} · ${esc(x.action)} · ${esc(x.details||'')}</p>`).join('')||'Keine Einträge'}
-async function backup(){try{let r=await fetch('/api/admin/backup');if(!r.ok){let d=await r.json();throw Error(d.error||'Backup fehlgeschlagen')}let b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='malvo-backup.json';a.click();URL.revokeObjectURL(a.href)}catch(e){note(e.message)}}
+async function audit(){let d=await api('/api/admin/audit');auditList.innerHTML=d.logs.map(x=>`<p>${esc(x.created_at)} · <b>${esc(x.actor)}</b> · ${esc(x.action)} · ${esc(x.details||'')} · IP: ${esc(x.ip_address||'unbekannt')}</p>`).join('')||'Keine Einträge'}
+async function backup(){try{backupStatus.textContent='Backup wird erstellt …';let r=await fetch('/api/admin/backup');if(!r.ok){let d=await r.json().catch(()=>({}));throw Error(d.error||'Backup fehlgeschlagen')}let b=await r.blob(),a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download='malvo-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);backupStatus.textContent='Backup erfolgreich heruntergeladen ('+Math.round(b.size/1024)+' KB).';await audit()}catch(e){backupStatus.textContent='';note(e.message)}}
 (async()=>{try{await token();let d=await api('/api/auth/me');if(d.authenticated&&d.is_admin)showApp();else if(d.authenticated)note('Dieses Konto hat keinen Admin-Zugriff.')}catch(e){note(e.message)}})();
 </script>
 <script>
@@ -2747,20 +2745,6 @@ def server_error(_error):
 # =========================================================
 # START
 # =========================================================
-
-# =========================================================
-# MALVO TEAM BOT API / GATEWAY
-# =========================================================
-# The optional team_bot.py module is not present in every deployment.
-# Keep the radio website and admin backend bootable if it is unavailable.
-try:
-    from team_bot import register_team_bot
-    register_team_bot(app, db, admin_required, csrf_required, json_body, audit, current_user)
-except ModuleNotFoundError as exc:
-    if exc.name != "team_bot":
-        raise
-    app.logger.warning("Team-Bot deaktiviert: team_bot.py wurde nicht gefunden.")
-
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")), debug=False)
