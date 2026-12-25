@@ -544,6 +544,14 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
     try {
       const d = await (await fetch('/api/site/public-settings')).json();
       if (d.announcement) { $('ann').textContent = d.announcement; $('ann').style.display = 'block'; }
+      const applicationForm = $('dj-application');
+      if (d.dj_applications_enabled === false) {
+        applicationForm.querySelectorAll('label, #application-submit').forEach(el => { el.style.display = 'none'; });
+        applicationForm.querySelector('p').textContent = 'Die DJ-Bewerbungen sind momentan geschlossen. Bitte schau später wieder vorbei.';
+        $('application-msg').textContent = 'DJ-Bewerbungen derzeit geschlossen';
+        $('application-msg').className = 'err';
+        $('application-submit').disabled = true;
+      }
       const form = $('wunsch');
       if (d.wishlist_enabled === false) {
         form.querySelectorAll('label, #wbtn').forEach(el => { el.style.display = 'none'; });
