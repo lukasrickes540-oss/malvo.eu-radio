@@ -1,4 +1,5 @@
 import io
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import base64
 import json
 import os
@@ -38,10 +39,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "2e00158e54fd5a5b7e0b85fbce42cd5836395616e0f769897814e073d11cb887").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas200!!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -2915,6 +2916,105 @@ def public_mdr_world_news():
         app.logger.warning("MDR-Weltnachrichten konnten nicht geladen werden.", exc_info=True)
         cached = _MDR_NEWS_CACHE["items"]
         return jsonify(items=cached, source="MDR", unavailable=not bool(cached)), 200
+
+
+# =========================================================
+# AKTUELLE VERKEHRSMELDUNGEN - OFFIZIELLE AUTOBAHN-API
+# =========================================================
+
+_TRAFFIC_CACHE = {"expires": 0, "items": []}
+_AUTOBAHN_API = "https://verkehr.autobahn.de/o/autobahn"
+
+
+def _fetch_road_warnings(road):
+    """Lädt veröffentlichte Warnungen einer Autobahn von der Autobahn GmbH."""
+    safe_road = re.sub(r"[^A-Za-z0-9]", "", str(road or "").upper())[:8]
+    if not safe_road.startswith("A"):
+        return []
+    url = f"{_AUTOBAHN_API}/{safe_road}/services/warning"
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "MALVO.EU-RADIO-Verkehr/1.0"}
+    )
+    with urllib.request.urlopen(req, timeout=5) as response:
+        payload = json.loads(response.read(1_000_000).decode("utf-8"))
+    rows = payload.get("warning", []) if isinstance(payload, dict) else []
+    result = []
+    for row in rows[:30]:
+        if not isinstance(row, dict):
+            continue
+        description_value = row.get("description", "")
+        if isinstance(description_value, list):
+            description_value = " · ".join(str(part) for part in description_value if part)
+        description = _news_plain_text(str(description_value), 700)
+        title = _news_plain_text(row.get("title", ""), 180)
+        subtitle = _news_plain_text(row.get("subtitle", ""), 180)
+        combined = (title + " " + subtitle + " " + description).lower()
+        if "unfall" in combined or "kollision" in combined:
+            kind = "Unfall"
+        elif "stau" in combined or "stockender verkehr" in combined or "verkehrsstau" in combined:
+            kind = "Stau"
+        elif "baustelle" in combined or "arbeitsstelle" in combined:
+            kind = "Baustelle"
+        elif "sperrung" in combined or "gesperrt" in combined:
+            kind = "Sperrung"
+        else:
+            kind = "Verkehrshinweis"
+        coordinate = row.get("coordinate") or {}
+        result.append({
+            "road": safe_road,
+            "type": kind,
+            "title": title or safe_road,
+            "subtitle": subtitle,
+            "description": description,
+            "start": str(row.get("startTimestamp") or "")[:40],
+            "lat": coordinate.get("lat"),
+            "lon": coordinate.get("long")
+        })
+    return result
+
+
+@app.get("/api/site/traffic")
+@limiter.limit("12 per minute")
+def public_traffic_information():
+    now = datetime.now(timezone.utc).timestamp()
+    if _TRAFFIC_CACHE["expires"] > now:
+        return jsonify(items=_TRAFFIC_CACHE["items"], source="Autobahn GmbH", cached=True)
+
+    try:
+        req = urllib.request.Request(
+            _AUTOBAHN_API + "/",
+            headers={"User-Agent": "MALVO.EU-RADIO-Verkehr/1.0"}
+        )
+        with urllib.request.urlopen(req, timeout=6) as response:
+            roads_payload = json.loads(response.read(200_000).decode("utf-8"))
+        roads = roads_payload.get("roads", []) if isinstance(roads_payload, dict) else []
+        items = []
+        # Begrenzte Parallelität: ein Abruf pro veröffentlichter Autobahn, Cache 3 Minuten.
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            futures = [pool.submit(_fetch_road_warnings, road) for road in roads[:120]]
+            for future in as_completed(futures, timeout=35):
+                try:
+                    items.extend(future.result())
+                except Exception:
+                    app.logger.debug("Verkehrsdaten einer Autobahn nicht erreichbar.", exc_info=True)
+        items.sort(key=lambda item: (item["type"] != "Unfall", item["type"] != "Stau", item["road"], item["title"]))
+        _TRAFFIC_CACHE["items"] = items[:250]
+        _TRAFFIC_CACHE["expires"] = now + 180
+        return jsonify(
+            items=_TRAFFIC_CACHE["items"],
+            source="Autobahn GmbH",
+            updated_at=now_iso(datetime.now(timezone.utc)),
+            cached=False
+        )
+    except Exception:
+        app.logger.warning("Verkehrsmeldungen konnten nicht vollständig geladen werden.", exc_info=True)
+        return jsonify(
+            items=_TRAFFIC_CACHE["items"],
+            source="Autobahn GmbH",
+            unavailable=not bool(_TRAFFIC_CACHE["items"]),
+            cached=True
+        ), 200
+
 
 
 @app.get("/api/site/public-settings")
