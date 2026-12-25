@@ -68,7 +68,7 @@ footer{margin-top:20px;padding:15px 20px;border-top:1px solid #174b9b;border-bot
 <div class="layout">
 <aside class="sidebar"><div class="profile"><div class="profile-avatar">🐺</div><strong>MALVO.EU RADIO</strong><span class="role">♛ Teammitglied</span></div>
 <nav class="side-nav" aria-label="Team-Navigation"><a class="active" href="#teamOverview">⌂ Team-Übersicht</a><a href="#chatTitle">▣ Team-Chat</a><a href="#voiceTitle">♬ Voice-Kanal</a><a href="#team-list">♟ Teammitglieder</a><a href="#teamSettings">⚙ Einstellungen</a><a class="back" href="/">← Zurück zur Seite</a><button id="lockButton" type="button">↪ Abmelden</button></nav>
-<div id="team-list" class="team-grid" aria-live="polite"></div><div class="side-brand">▥ ▥ ▥ ▥ ▥<b>MALVO.EU RADIO</b>Dein Team. Deine Stimme.</div></aside>
+<div id="team-list" class="team-grid" aria-live="polite"></div><p id="team-status" class="status" style="text-align:center"></p><div class="side-brand">▥ ▥ ▥ ▥ ▥<b>MALVO.EU RADIO</b>Dein Team. Deine Stimme.</div></aside>
 <div class="maincol" id="teamOverview">
 <div class="toolbar"><span id="accessLabel" class="status"></span><span class="status">● Geschützter Team-Bereich</span></div>
 <div class="tools-grid">
@@ -227,7 +227,7 @@ document.getElementById('voiceJoin').addEventListener('click',joinVoice);
 document.getElementById('voiceLeave').addEventListener('click',leaveVoice);
 document.getElementById('voiceMute').addEventListener('click',()=>{
  if(!voiceStream)return;const track=voiceStream.getAudioTracks()[0];if(!track)return;track.enabled=!track.enabled;
- document.getElementById('voiceMute').textContent=track.enabled?'🎙 Mikrofon aus':'🔇 Mikrofon an';showVoiceUsers([...voicePeers.values()].map((v)=>({display_name:'Teammitglied'})));
+ document.getElementById('voiceMute').textContent=track.enabled?'🎙 Mikrofon aus':'🔇 Mikrofon an';const ownMic=document.querySelector('.voice-user.me .voice-mic');if(ownMic)ownMic.textContent=track.enabled?'🎙 Mikrofon aktiv':'🔇 Stummgeschaltet';
 });
 function startTeamTools(){teamCsrf=window.teamCsrfToken||teamCsrf;chatLastId=0;chatLog.replaceChildren();loadChat();if(chatTimer)clearInterval(chatTimer);chatTimer=setInterval(loadChat,3000)}
 function stopTeamTools(){if(chatTimer)clearInterval(chatTimer);chatTimer=null;leaveVoice()}
