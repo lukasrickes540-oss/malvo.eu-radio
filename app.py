@@ -798,14 +798,22 @@ def team_chat_list():
         after = max(0, int(request.args.get("after", "0")))
     except (TypeError, ValueError):
         after = 0
+    full = request.args.get("all") == "1"
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""SELECT id,display_name,message,created_at FROM team_chat_messages
-                           WHERE id>%s ORDER BY id ASC LIMIT 100""", (after,))
+            if full:
+                cur.execute("""SELECT id,peer_id,display_name,message,created_at FROM team_chat_messages
+                               ORDER BY id DESC LIMIT 100""")
+            else:
+                cur.execute("""SELECT id,peer_id,display_name,message,created_at FROM team_chat_messages
+                               WHERE id>%s ORDER BY id ASC LIMIT 100""", (after,))
             rows = cur.fetchall()
     for row in rows:
+        row["id"] = int(row["id"])
         row["created_at"] = now_iso(row["created_at"])
-    return jsonify(messages=rows)
+    if full:
+        rows.reverse()
+    return jsonify(messages=rows, peer_id=session["team_peer_id"], role=session.get("team_role", "Teammitglied"))
 
 
 @app.post("/api/team/chat")
@@ -824,6 +832,26 @@ def team_chat_send():
                         (session["team_peer_id"], label, message))
             message_id = cur.lastrowid
     return jsonify(ok=True, id=message_id), 201
+
+
+
+@app.delete("/api/team/chat/<int:message_id>")
+@team_session_required
+@team_csrf_required
+@limiter.limit("30 per minute")
+def team_chat_delete(message_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT peer_id FROM team_chat_messages WHERE id=%s", (message_id,))
+            row = cur.fetchone()
+            if not row:
+                return jsonify(error="Nachricht wurde nicht gefunden."), 404
+            is_manager = session.get("team_role") in ("Owner", "Admin")
+            is_author = row["peer_id"] == session.get("team_peer_id")
+            if not (is_manager or is_author):
+                return jsonify(error="Du darfst nur deine eigenen Nachrichten löschen."), 403
+            cur.execute("DELETE FROM team_chat_messages WHERE id=%s", (message_id,))
+    return jsonify(ok=True)
 
 
 @app.post("/api/team/presence")
