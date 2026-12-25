@@ -541,7 +541,18 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
     } catch (e) { box.replaceChildren(el('div', 'empty', 'Sendeplan gerade nicht verfügbar.')); }
   }
   async function loadAnn() {
-    try { const d = await (await fetch('/api/site/public-settings')).json(); if (d.announcement) { $('ann').textContent = d.announcement; $('ann').style.display = 'block'; } } catch (e) {}
+    try {
+      const d = await (await fetch('/api/site/public-settings')).json();
+      if (d.announcement) { $('ann').textContent = d.announcement; $('ann').style.display = 'block'; }
+      const form = $('wunsch');
+      if (d.wishlist_enabled === false) {
+        form.querySelectorAll('label, #wbtn').forEach(el => { el.style.display = 'none'; });
+        form.querySelector('p').textContent = 'Die Wunschbox ist momentan geschlossen. Bitte versuche es später wieder.';
+        $('msg').textContent = 'Wunschbox derzeit geschlossen';
+        $('msg').className = 'err';
+        $('wbtn').disabled = true;
+      }
+    } catch (e) {}
   }
   $('dj-application').addEventListener('submit', async e => {
     e.preventDefault();
