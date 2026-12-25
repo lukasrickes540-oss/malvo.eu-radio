@@ -386,6 +386,7 @@ def init_db():
                 "maintenance_message": "Wir sind bald wieder für dich da.",
                 "announcement": "",
                 "wishlist_private": "true",
+                "wishlist_enabled": "true",
             }
             for key, value in site_defaults.items():
                 cur.execute(
@@ -1878,6 +1879,13 @@ a:hover{color:#8ce8ff}
       <div id="email"></div>
     </div>
 
+    <div class="card" id="djWishPanel">
+      <h3>🎵 Wunschbox steuern</h3>
+      <p class="sub">Du kannst die öffentliche Wunschbox auf der Startseite öffnen oder vorübergehend schließen.</p>
+      <p id="djWishState" class="sub" aria-live="polite">Status wird geladen …</p>
+      <button id="djWishToggle" type="button" onclick="toggleDJWishbox()">Wunschbox …</button>
+    </div>
+
     <div class="card" id="djLivePanel">
       <h3>🔴 Mein Live-Status</h3>
       <p class="sub">Mit „LIVE GEHEN“ wird dein Sendestatus auf der MALVO-Startseite angezeigt. Der Knopf startet nicht selbst den Audiostream.</p>
@@ -1969,10 +1977,13 @@ function show(d){
   $('djAvatarPreview').src=d.avatar_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22104%22 height=%22104%22%3E%3Crect width=%22104%22 height=%22104%22 rx=%2252%22 fill=%22%231b2036%22/%3E%3Ctext x=%2252%22 y=%2263%22 text-anchor=%22middle%22 font-size=%2240%22 fill=%22%2322e3ff%22%3E'+encodeURIComponent((d.display_name||'DJ').trim().slice(0,1).toUpperCase())+'%3C/text%3E%3C/svg%3E';
   loadDJSchedule();
   loadDJLiveStatus();
+  loadDJWishbox();
 }
 async function saveDJProfile(){try{await api('/api/dj/profile',{method:'POST',body:JSON.stringify({bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';msg('Profil gespeichert.')}catch(e){msg(e.message)}}
 async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
 async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
+async function loadDJWishbox(){try{const d=await api('/api/dj/wishlist');$('djWishState').textContent=d.enabled?'Die Wunschbox ist geöffnet. Besucher können Wünsche senden.':'Die Wunschbox ist geschlossen. Besucher können keine Wünsche senden.';$('djWishToggle').textContent=d.enabled?'🔴 Wunschbox ausschalten':'🟢 Wunschbox einschalten';}catch(e){$('djWishState').textContent=e.message;$('djWishToggle').disabled=true}}
+async function toggleDJWishbox(){const b=$('djWishToggle');b.disabled=true;try{const current=await api('/api/dj/wishlist');const d=await api('/api/dj/wishlist',{method:'POST',body:JSON.stringify({enabled:!current.enabled})});await loadDJWishbox();msg(d.enabled?'Wunschbox wurde geöffnet.':'Wunschbox wurde geschlossen.')}catch(e){msg(e.message)}finally{b.disabled=false}}
 async function loadDJLiveStatus(){try{const d=await api('/api/dj/live');$('djLiveState').textContent=d.is_mine?'Du bist aktuell LIVE.':d.is_live?'Aktuell sendet '+(d.dj_name||'ein anderer DJ')+'.':'Du bist aktuell nicht live.';$('djLiveStart').hidden=!!d.is_live;$('djLiveEnd').hidden=!d.is_mine;$('djLiveTitle').disabled=!!d.is_live&&!d.is_mine;}catch(e){$('djLiveState').textContent=e.message}}
 async function startDJLive(){try{await api('/api/dj/live',{method:'POST',body:JSON.stringify({title:$('djLiveTitle').value})});await loadDJLiveStatus();msg('Dein LIVE-Status ist jetzt auf der Website sichtbar.')}catch(e){msg(e.message)}}
 async function stopDJLive(){try{await api('/api/dj/live/end',{method:'POST',body:'{}'});await loadDJLiveStatus();msg('Dein LIVE-Status wurde beendet.')}catch(e){msg(e.message)}}
@@ -2383,9 +2394,30 @@ def dj_own_schedule():
     return jsonify(items=rows)
 
 
+@app.get("/api/dj/wishlist")
+@dj_required
+def dj_get_wishlist():
+    return jsonify(enabled=setting_get("site_settings", "wishlist_enabled", "true") == "true")
+
+
+@app.post("/api/dj/wishlist")
+@dj_required
+@dj_csrf_required
+def dj_set_wishlist():
+    data = json_body()
+    if not isinstance(data.get("enabled"), bool):
+        return jsonify(error="Ungültiger Wunschbox-Status."), 400
+    enabled = "true" if data["enabled"] else "false"
+    setting_set("site_settings", "wishlist_enabled", enabled)
+    audit(current_user() or "DJ", "wishlist_toggled", f"enabled={enabled}")
+    return jsonify(ok=True, enabled=data["enabled"])
+
+
 @app.post("/api/radio/wishes")
 @limiter.limit("5 per hour")
 def submit_radio_wish():
+    if setting_get("site_settings", "wishlist_enabled", "true") != "true":
+        return jsonify(error="Die Wunschbox ist momentan geschlossen."), 403
     data = json_body()
     title = str(data.get("song_title", data.get("title", ""))).strip()[:180]
     artist = str(data.get("artist", "")).strip()[:180]
@@ -2579,7 +2611,8 @@ def admin_save_website():
 @app.get("/api/site/public-settings")
 def public_site_settings():
     return jsonify(maintenance_mode=setting_get("site_settings", "maintenance_mode", "false") == "true",
-                   announcement=setting_get("site_settings", "announcement", ""))
+                   announcement=setting_get("site_settings", "announcement", ""),
+                   wishlist_enabled=setting_get("site_settings", "wishlist_enabled", "true") == "true")
 
 
 # =========================================================
