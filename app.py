@@ -274,7 +274,11 @@ def init_db():
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
-            cur.execute("INSERT IGNORE INTO team_voice_channels (id,name,locked,created_by) VALUES (1,'Team-Lounge',0,'System')")
+            ensure_column(cur, "team_voice_channels", "allowed_roles", "TEXT NULL")
+            cur.execute("UPDATE team_voice_channels SET allowed_roles=%s WHERE allowed_roles IS NULL OR allowed_roles=''",
+                        (json.dumps(["Moderator", "DJ", "Teammitglied"]),))
+            cur.execute("INSERT IGNORE INTO team_voice_channels (id,name,locked,created_by,allowed_roles) VALUES (1,'Team-Lounge',0,'System',%s)",
+                        (json.dumps(["Moderator", "DJ", "Teammitglied"]),))
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS team_voice_peers (
                     peer_id VARCHAR(64) PRIMARY KEY,
@@ -876,7 +880,7 @@ def team_presence_heartbeat():
 def team_voice_channels_list():
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT id,name,locked FROM team_voice_channels ORDER BY id ASC")
+            cur.execute("SELECT id,name,locked,allowed_roles FROM team_voice_channels ORDER BY id ASC")
             channels = cur.fetchall()
             cur.execute("""SELECT channel_id,COUNT(*) AS count FROM team_voice_peers
                            WHERE last_seen >= DATE_SUB(NOW(), INTERVAL 30 SECOND) GROUP BY channel_id""")
@@ -884,6 +888,10 @@ def team_voice_channels_list():
     for channel in channels:
         channel["id"] = int(channel["id"])
         channel["locked"] = bool(channel["locked"])
+        try:
+            channel["allowed_roles"] = json.loads(channel.get("allowed_roles") or "[]")
+        except (TypeError, ValueError):
+            channel["allowed_roles"] = ["Moderator", "DJ", "Teammitglied"]
         channel["count"] = counts.get(channel["id"], 0)
     return jsonify(channels=channels, role=session.get("team_role", "Teammitglied"))
 
@@ -917,13 +925,24 @@ def team_voice_channel_update(channel_id):
     if not team_voice_manager_required():
         return jsonify(error="Nur Owner und Admin dürfen Sprachkanäle sperren."), 403
     data = json_body()
-    if "locked" not in data:
+    allowed_roles = data.get("allowed_roles")
+    if "locked" not in data and "allowed_roles" not in data:
         return jsonify(error="Keine Änderung angegeben."), 400
+    valid_roles = {"Moderator", "DJ", "Teammitglied"}
+    if allowed_roles is not None:
+        if not isinstance(allowed_roles, list) or any(role not in valid_roles for role in allowed_roles):
+            return jsonify(error="Ungültige Rollen-Auswahl."), 400
+        allowed_roles = list(dict.fromkeys(allowed_roles))
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE team_voice_channels SET locked=%s WHERE id=%s",
-                        (1 if data.get("locked") else 0, channel_id))
-            if not cur.rowcount:
+            if "locked" in data:
+                cur.execute("UPDATE team_voice_channels SET locked=%s WHERE id=%s",
+                            (1 if data.get("locked") else 0, channel_id))
+            if allowed_roles is not None:
+                cur.execute("UPDATE team_voice_channels SET allowed_roles=%s WHERE id=%s",
+                            (json.dumps(allowed_roles), channel_id))
+            cur.execute("SELECT id FROM team_voice_channels WHERE id=%s", (channel_id,))
+            if not cur.fetchone():
                 return jsonify(error="Sprachkanal nicht gefunden."), 404
     return jsonify(ok=True)
 
@@ -947,6 +966,13 @@ def team_voice_heartbeat():
                 return jsonify(error="Sprachkanal nicht gefunden."), 404
             cur.execute("SELECT channel_id FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
             existing = cur.fetchone()
+            try:
+                allowed_roles = json.loads(channel.get("allowed_roles") or "[]")
+            except (TypeError, ValueError):
+                allowed_roles = ["Moderator", "DJ", "Teammitglied"]
+            member_role = str(session.get("team_role") or "Teammitglied")
+            if not team_voice_manager_required() and member_role not in allowed_roles:
+                return jsonify(error="Du hast keine Berechtigung für diesen Sprachkanal."), 403
             if channel["locked"] and not team_voice_manager_required() and not (existing and int(existing["channel_id"]) == channel_id):
                 return jsonify(error="Dieser Sprachkanal ist gesperrt."), 403
             cur.execute("""INSERT INTO team_voice_peers (peer_id,display_name,channel_id,last_seen)
