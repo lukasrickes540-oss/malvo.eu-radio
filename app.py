@@ -658,7 +658,7 @@ table tr:hover td{background:#13213a}
 <div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
 </div>
 <div id="tickets" class="page hidden"><div class="panel"><div class="row" style="align-items:center;justify-content:space-between"><h2>Support-System</h2><button class="danger" onclick="deleteAllTickets()">Alle Support-Tickets löschen</button></div><p class="muted">Tickets priorisieren, zuweisen, beantworten, schließen oder löschen.</p><div id="ticketList"></div></div></div>
-<div id="applications" class="page hidden"><div class="panel"><h2>🎧 DJ-Bewerbungen</h2><p class="muted">Bewerbungen von der Website prüfen und den Bearbeitungsstatus setzen.</p><div id="applicationList">Lade Bewerbungen …</div></div></div>
+<div id="applications" class="page hidden"><div class="panel"><h2>🎧 DJ-Bewerbungen</h2><p class="muted">Bewerbungen von der Website prüfen und den Bearbeitungsstatus setzen.</p><div class="row" style="align-items:center;gap:12px;margin:16px 0"><strong id="applicationGateLabel">Bewerbungsformular wird geladen …</strong><button class="primary" id="applicationGateButton" onclick="toggleApplications()" disabled>Bewerbungen …</button></div><p class="muted">Wenn geschlossen, können Besucher keine neuen Bewerbungen absenden. Vorhandene Bewerbungen bleiben erhalten.</p><div id="applicationList">Lade Bewerbungen …</div></div></div>
 <div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
 <div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
 <div id="teamcodes" class="page hidden"><div class="panel"><h2>🔐 Team-Zugang verwalten</h2><p class="muted">Diese Codes schützen ausschließlich die Team-Seite unter /team. Sie ändern nichts am DJ-Portal oder Admin-Login.</p><div class="row"><div><label>Name / Person</label><input id="teamCodeLabel" maxlength="80" placeholder="z. B. Team Lukas"></div><div><label>Zugangscode (mind. 6 Zeichen)</label><input id="teamCodeValue" type="password" minlength="6" autocomplete="new-password" placeholder="Neuen Code eingeben"></div><div><label>Team-Rolle</label><select id="teamCodeRole"><option>Teammitglied</option><option>DJ</option><option>Moderator</option><option>Admin</option><option>Owner</option></select></div></div><button class="primary" onclick="createTeamCode()">Team-Code erstellen</button><p class="muted">Der Code wird sicher gehasht gespeichert und kann später nicht erneut angezeigt werden. Teile ihn direkt nach dem Erstellen mit der Person.</p></div><div class="panel"><h3>Vorhandene Team-Codes</h3><div id="teamCodeList">Lade Codes …</div></div></div>
@@ -709,6 +709,11 @@ async function tickets(){
  }).join('')||'Keine offenen Support-Tickets.';
 }
 async function applications(){
+ let gate=await api('/api/admin/applications/settings');
+ window.djApplicationsEnabled=gate.enabled;
+ applicationGateLabel.textContent=gate.enabled?'Bewerbungen sind geöffnet':'Bewerbungen sind geschlossen';
+ applicationGateButton.textContent=gate.enabled?'Bewerbungen schließen':'Bewerbungen öffnen';
+ applicationGateButton.disabled=false;
  let d=await api('/api/admin/applications');
  applicationList.innerHTML=d.applications.map(function(a){
   return '<div class="panel"><b>#'+a.id+' – '+esc(a.subject)+'</b><p style="white-space:pre-wrap">'+esc(a.message)+'</p><small>'+esc(a.created_by)+' · '+esc(a.created_at)+'</small>'+
@@ -717,6 +722,7 @@ async function applications(){
  }).join('')||'Noch keine DJ-Bewerbungen eingegangen.';
 }
 async function updateApplication(id){try{await api('/api/admin/applications/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('applicationStatus'+id).value})});await Promise.all([applications(),stats(),audit()]);note('Bewerbungsstatus gespeichert')}catch(e){note(e.message)}}
+async function toggleApplications(){try{const enabled=!window.djApplicationsEnabled;await api('/api/admin/applications/settings',{method:'POST',body:JSON.stringify({enabled})});await applications();await audit();note(enabled?'DJ-Bewerbungen geöffnet':'DJ-Bewerbungen geschlossen')}catch(e){note(e.message)}}
 async function deleteTicket(id){if(!confirm('Ticket #'+id+' wirklich endgültig löschen?'))return;try{await api('/api/admin/tickets/'+id,{method:'DELETE'});await Promise.all([tickets(),applications(),stats(),audit()]);note('Ticket gelöscht')}catch(e){note(e.message)}}
 async function deleteAllTickets(){if(!confirm('WIRKLICH ALLE Support-Tickets endgültig löschen? Diese Aktion kann nicht rückgängig gemacht werden.'))return;try{const d=await api('/api/admin/tickets',{method:'DELETE',body:'{}'});await Promise.all([tickets(),stats()]);note((d.deleted||0)+' Tickets gelöscht')}catch(e){note(e.message)}}
 async function updateTicket(id){try{await api('/api/admin/tickets/'+id,{method:'PATCH',body:JSON.stringify({status:document.getElementById('status'+id).value,staff_reply:document.getElementById('reply'+id).value,priority:document.getElementById('priority'+id).value,assigned_to:document.getElementById('assignee'+id).value})});await Promise.all([tickets(),stats(),audit()]);note('Ticket aktualisiert')}catch(e){note(e.message)}}
@@ -2649,7 +2655,8 @@ def admin_save_website():
 def public_site_settings():
     return jsonify(maintenance_mode=setting_get("site_settings", "maintenance_mode", "false") == "true",
                    announcement=setting_get("site_settings", "announcement", ""),
-                   wishlist_enabled=setting_get("site_settings", "wishlist_enabled", "true") == "true")
+                   wishlist_enabled=setting_get("site_settings", "wishlist_enabled", "true") == "true",
+                    dj_applications_enabled=setting_get("site_settings", "dj_applications_enabled", "true") == "true")
 
 
 # =========================================================
@@ -2702,9 +2709,29 @@ def public_on_air_status():
                    started_at=now_iso(row["started_at"]))
 
 
+@app.get("/api/admin/applications/settings")
+@admin_required
+def admin_application_settings():
+    return jsonify(enabled=setting_get("site_settings", "dj_applications_enabled", "true") == "true")
+
+
+@app.post("/api/admin/applications/settings")
+@admin_required
+@csrf_required
+def admin_update_application_settings():
+    enabled = json_body().get("enabled")
+    if not isinstance(enabled, bool):
+        return jsonify(error="Ungültige Einstellung."), 400
+    setting_set("site_settings", "dj_applications_enabled", "true" if enabled else "false")
+    audit(current_user(), "dj_applications_gate_updated", "DJ-Bewerbungen " + ("geöffnet" if enabled else "geschlossen"))
+    return jsonify(ok=True, enabled=enabled)
+
+
 @app.post("/api/site/dj-application")
 @limiter.limit("3 per hour")
 def public_dj_application():
+    if setting_get("site_settings", "dj_applications_enabled", "true") != "true":
+        return jsonify(error="Die DJ-Bewerbungen sind momentan geschlossen."), 403
     data = json_body()
     name = str(data.get("name", "")).strip()[:120]
     style = str(data.get("music_style", "")).strip()[:160]
