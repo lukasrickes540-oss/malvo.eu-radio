@@ -2033,9 +2033,11 @@ def dj_start_live():
             dj=cur.fetchone()
             if not dj:
                 return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
-            cur.execute("SELECT is_live,dj_id,started_at FROM radio_live_status WHERE id=1 FOR UPDATE")
+            cur.execute("""SELECT is_live,dj_id,started_at,
+                                   (started_at >= NOW() - INTERVAL 8 HOUR) AS is_fresh
+                            FROM radio_live_status WHERE id=1 FOR UPDATE""")
             state=cur.fetchone()
-            if state and state["is_live"] and state["started_at"] and state["started_at"] >= datetime.now() - timedelta(hours=8) and state["dj_id"] != session["dj_id"]:
+            if state and state["is_live"] and state["is_fresh"] and state["dj_id"] != session["dj_id"]:
                 return jsonify(error="Ein anderer DJ ist bereits als LIVE eingetragen."),409
             if not title:
                 cur.execute("""SELECT title FROM dj_schedule WHERE dj_id=%s AND starts_at<=NOW() AND ends_at>NOW()
@@ -2539,6 +2541,7 @@ def public_radio_schedule():
     return jsonify(items=rows)
 
 
+@app.get("/api/site/onair")
 @app.get("/api/site/on-air")
 def public_on_air_status():
     with db() as conn:
@@ -2551,8 +2554,8 @@ def public_on_air_status():
                            LIMIT 1""")
             row=cur.fetchone()
     if not row:
-        return jsonify(active=False)
-    return jsonify(active=True,title=row["title"],dj_name=row["dj_name"],
+        return jsonify(active=False,is_live=False)
+    return jsonify(active=True,is_live=True,title=row["title"],dj_name=row["dj_name"],
                    started_at=now_iso(row["started_at"]))
 
 
