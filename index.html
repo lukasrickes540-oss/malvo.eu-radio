@@ -710,32 +710,35 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   };
   async function refreshOnAir() {
     try {
-      const response = await fetch('/api/site/schedule', {cache:'no-store'});
-      if (!response.ok) throw new Error('Sendeplan nicht erreichbar');
-      const data = await response.json();
-      const now = Date.now();
-      const current = (Array.isArray(data.items) ? data.items : []).find(show => {
-        const start = new Date(show.starts_at).getTime();
-        const end = new Date(show.ends_at).getTime();
-        return Number.isFinite(start) && Number.isFinite(end) && now >= start && now < end;
-      });
-      if (current) {
-        board.classList.add('is-live');
-        label.textContent = 'LIVE · ON AIR';
-        title.textContent = current.title || 'Live-Sendung';
-        detail.textContent = current.dj_name ? 'Jetzt live mit ' + current.dj_name : 'Eine Sendung läuft gerade bei MALVO.EU RADIO.';
-        if (current.ends_at) detail.textContent += ' · Ende um ' + formatTime(current.ends_at) + ' Uhr';
-      } else {
-        board.classList.remove('is-live');
-        label.textContent = 'AUTO-SENDUNG';
-        title.textContent = 'MALVO.EU RADIO läuft für dich.';
-        detail.textContent = 'Gerade ist keine Live-Sendung im Sendeplan eingetragen.';
+      const liveResponse=await fetch('/api/site/onair',{cache:'no-store'});
+      if(!liveResponse.ok)throw new Error('Live-Status nicht erreichbar');
+      const live=await liveResponse.json();
+      if(live.is_live){
+        board.classList.add('is-live');label.textContent='LIVE · ON AIR';
+        title.textContent=live.title||'Live-Sendung';
+        detail.textContent=live.dj_name?'Jetzt wirklich live mit '+live.dj_name:'Ein DJ sendet gerade live.';
+        return;
       }
-    } catch (_) {
+      const response=await fetch('/api/site/schedule',{cache:'no-store'});
+      if(!response.ok)throw new Error('Sendeplan nicht erreichbar');
+      const data=await response.json(),now=Date.now();
+      const current=(Array.isArray(data.items)?data.items:[]).find(show=>{
+        const start=new Date(show.starts_at).getTime(),end=new Date(show.ends_at).getTime();
+        return Number.isFinite(start)&&Number.isFinite(end)&&now>=start&&now<end;
+      });
       board.classList.remove('is-live');
-      label.textContent = 'STATUS NICHT VERFÜGBAR';
-      title.textContent = 'Dein Radio bleibt eingeschaltet.';
-      detail.textContent = 'Der Sendeplan konnte gerade nicht geladen werden.';
+      if(current){
+        label.textContent='GEPLANTE SENDUNG';title.textContent=current.title||'Geplante Sendung';
+        detail.textContent=current.dj_name?'Geplant mit '+current.dj_name:'Eine Sendung steht im Sendeplan.';
+        if(current.ends_at)detail.textContent+=' · Ende um '+formatTime(current.ends_at)+' Uhr';
+      }else{
+        label.textContent='AUTO-SENDUNG';title.textContent='MALVO.EU RADIO läuft für dich.';
+        detail.textContent='Gerade ist kein DJ live und keine Sendung im Sendeplan eingetragen.';
+      }
+    }catch(_){
+      board.classList.remove('is-live');label.textContent='STATUS NICHT VERFÜGBAR';
+      title.textContent='Dein Radio bleibt eingeschaltet.';
+      detail.textContent='Der Sendestatus konnte gerade nicht geladen werden.';
     }
   }
   refreshOnAir();
