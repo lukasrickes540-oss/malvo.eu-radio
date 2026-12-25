@@ -3,6 +3,10 @@ import json
 import os
 import secrets
 import hashlib
+import hmac
+import smtplib
+import ssl
+from email.message import EmailMessage
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -184,6 +188,20 @@ def init_db():
                         ON UPDATE CURRENT_TIMESTAMP,
                     INDEX idx_ticket_status (status),
                     INDEX idx_ticket_created (created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS dj_application_verifications (
+                    id VARCHAR(64) PRIMARY KEY,
+                    email VARCHAR(190) NOT NULL,
+                    code_hash CHAR(64) NOT NULL,
+                    expires_at DATETIME NOT NULL,
+                    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+                    verified_at DATETIME NULL,
+                    consumed_at DATETIME NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_dj_verify_email (email),
+                    INDEX idx_dj_verify_expiry (expires_at)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             cur.execute("""
@@ -2392,18 +2410,143 @@ def public_radio_schedule():
     return jsonify(items=rows)
 
 
+def send_dj_verification_email(recipient, code):
+    mail_host = os.environ.get("MAIL_SERVER", "").strip()
+    mail_port = int(os.environ.get("MAIL_PORT", "587") or "587")
+    mail_user = os.environ.get("MAIL_USERNAME", "").strip()
+    mail_password = os.environ.get("MAIL_PASSWORD", "")
+    mail_from = os.environ.get("MAIL_FROM", mail_user).strip()
+    use_tls = os.environ.get("MAIL_USE_TLS", "true").lower() == "true"
+    use_ssl = os.environ.get("MAIL_USE_SSL", "false").lower() == "true"
+    if not all((mail_host, mail_user, mail_password, mail_from)):
+        raise RuntimeError("E-Mail-Versand ist nicht konfiguriert.")
+
+    msg = EmailMessage()
+    msg["Subject"] = "Dein MALVO.EU RADIO Bestätigungscode"
+    msg["From"] = f"MALVO.EU RADIO <{mail_from}>"
+    msg["To"] = recipient
+    msg.set_content(
+        "Hallo!\n\n"
+        f"Dein Bestätigungscode für die DJ-Bewerbung bei MALVO.EU RADIO lautet: {code}\n\n"
+        "Der Code ist 5 Minuten gültig und kann nur einmal verwendet werden.\n"
+        "Wenn du diese Anfrage nicht gestartet hast, kannst du diese E-Mail ignorieren.\n\n"
+        "MALVO.EU RADIO – Dein Sound. Dein Moment!"
+    )
+    context = ssl.create_default_context()
+    if use_ssl:
+        with smtplib.SMTP_SSL(mail_host, mail_port, timeout=15, context=context) as server:
+            server.login(mail_user, mail_password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(mail_host, mail_port, timeout=15) as server:
+            server.ehlo()
+            if use_tls:
+                server.starttls(context=context)
+                server.ehlo()
+            server.login(mail_user, mail_password)
+            server.send_message(msg)
+
+
+@app.post("/api/site/dj-application/send-code")
+@limiter.limit("3 per hour")
+def send_dj_application_code():
+    data = json_body()
+    email = str(data.get("email", "")).strip().lower()[:190]
+    if not email or not __import__("re").fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        return jsonify(error="Bitte gib eine gültige E-Mail-Adresse ein."), 400
+
+    challenge_id = secrets.token_urlsafe(32)
+    code = f"{secrets.randbelow(1000000):06d}"
+    code_hash = hmac.new(SECRET_KEY.encode(), f"{email}:{code}".encode(), hashlib.sha256).hexdigest()
+    expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=5)
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM dj_application_verifications WHERE email=%s AND consumed_at IS NULL",
+                    (email,)
+                )
+                cur.execute(
+                    """INSERT INTO dj_application_verifications
+                       (id,email,code_hash,expires_at) VALUES (%s,%s,%s,%s)""",
+                    (challenge_id, email, code_hash, expires_at)
+                )
+        send_dj_verification_email(email, code)
+    except Exception:
+        app.logger.exception("DJ-Bewerbungs-Verifizierung konnte nicht versendet werden.")
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM dj_application_verifications WHERE id=%s", (challenge_id,))
+        except Exception:
+            app.logger.exception("Fehlgeschlagene Verifizierung konnte nicht entfernt werden.")
+        return jsonify(error="Der Bestätigungscode konnte gerade nicht versendet werden. Bitte später erneut versuchen."), 503
+
+    session["dj_application_challenge_id"] = challenge_id
+    session.pop("dj_application_verified_email", None)
+    return jsonify(ok=True, message="Bestätigungscode wurde versendet."), 200
+
+
+@app.post("/api/site/dj-application/verify-code")
+@limiter.limit("10 per hour")
+def verify_dj_application_code():
+    data = json_body()
+    code = str(data.get("code", "")).strip()
+    challenge_id = session.get("dj_application_challenge_id", "")
+    if not challenge_id or not code.isdigit() or len(code) != 6:
+        return jsonify(error="Bitte gib den 6-stelligen Code ein."), 400
+
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT email,code_hash,expires_at,attempts,verified_at,consumed_at "
+                "FROM dj_application_verifications WHERE id=%s",
+                (challenge_id,)
+            )
+            row = cur.fetchone()
+            if not row or row["consumed_at"] is not None:
+                return jsonify(error="Der Code ist ungültig. Bitte fordere einen neuen an."), 400
+            if row["expires_at"] <= datetime.now(timezone.utc).replace(tzinfo=None):
+                cur.execute("DELETE FROM dj_application_verifications WHERE id=%s", (challenge_id,))
+                return jsonify(error="Der Code ist abgelaufen. Bitte fordere einen neuen an."), 400
+            if row["attempts"] >= 5:
+                cur.execute("DELETE FROM dj_application_verifications WHERE id=%s", (challenge_id,))
+                return jsonify(error="Zu viele falsche Versuche. Bitte fordere einen neuen Code an."), 429
+            expected = hmac.new(
+                SECRET_KEY.encode(), f"{row['email']}:{code}".encode(), hashlib.sha256
+            ).hexdigest()
+            if not hmac.compare_digest(expected, row["code_hash"]):
+                cur.execute(
+                    "UPDATE dj_application_verifications SET attempts=attempts+1 WHERE id=%s",
+                    (challenge_id,)
+                )
+                return jsonify(error="Der Code stimmt nicht. Bitte überprüfe deine E-Mail."), 400
+            cur.execute(
+                "UPDATE dj_application_verifications SET verified_at=UTC_TIMESTAMP() WHERE id=%s",
+                (challenge_id,)
+            )
+    session["dj_application_verified_email"] = row["email"]
+    return jsonify(ok=True, verified=True), 200
+
+
 @app.post("/api/site/dj-application")
 @limiter.limit("3 per hour")
 def public_dj_application():
     data = json_body()
     name = str(data.get("name", "")).strip()[:120]
-    email = str(data.get("email", "")).strip()[:190]
+    email = str(data.get("email", "")).strip().lower()[:190]
     style = str(data.get("music_style", "")).strip()[:160]
     experience = str(data.get("experience", "")).strip()[:1000]
     availability = str(data.get("availability", "")).strip()[:500]
     message = str(data.get("message", "")).strip()[:3000]
-    if len(name) < 2 or "@" not in email or len(email) > 190 or len(style) < 2:
+    if len(name) < 2 or not __import__("re").fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email) or len(style) < 2:
         return jsonify(error="Bitte Name, gültige E-Mail-Adresse und Musikrichtung angeben."), 400
+
+    challenge_id = session.get("dj_application_challenge_id", "")
+    verified_email = session.get("dj_application_verified_email", "")
+    if not challenge_id or not verified_email or not hmac.compare_digest(email, verified_email):
+        return jsonify(error="Bitte bestätige zuerst deine E-Mail-Adresse."), 403
+
     details = (
         f"Name: {name}\nE-Mail: {email}\nMusikrichtung: {style}\n"
         f"Erfahrung: {experience or 'Keine Angabe'}\nVerfügbarkeit: {availability or 'Keine Angabe'}\n"
@@ -2411,11 +2554,30 @@ def public_dj_application():
     )
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""INSERT INTO support_tickets
-                           (subject,message,created_by,priority)
-                           VALUES (%s,%s,%s,'normal')""",
-                        (f"DJ-Bewerbung: {name}", details, f"Website: {name}"))
+            cur.execute(
+                """SELECT email,verified_at,expires_at,consumed_at
+                   FROM dj_application_verifications WHERE id=%s FOR UPDATE""",
+                (challenge_id,)
+            )
+            verification = cur.fetchone()
+            if (not verification or verification["verified_at"] is None
+                    or verification["consumed_at"] is not None
+                    or verification["expires_at"] <= datetime.now(timezone.utc).replace(tzinfo=None)
+                    or not hmac.compare_digest(verification["email"], email)):
+                return jsonify(error="Deine E-Mail-Bestätigung ist abgelaufen. Bitte bestätige sie erneut."), 403
+            cur.execute(
+                """INSERT INTO support_tickets
+                   (subject,message,created_by,priority)
+                   VALUES (%s,%s,%s,'normal')""",
+                (f"DJ-Bewerbung: {name}", details, f"Website: {name}")
+            )
             application_id = cur.lastrowid
+            cur.execute(
+                "UPDATE dj_application_verifications SET consumed_at=UTC_TIMESTAMP() WHERE id=%s",
+                (challenge_id,)
+            )
+    session.pop("dj_application_challenge_id", None)
+    session.pop("dj_application_verified_email", None)
     return jsonify(ok=True, application_id=application_id), 201
 
 
