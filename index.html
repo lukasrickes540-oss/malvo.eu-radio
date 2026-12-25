@@ -114,7 +114,7 @@ section{display:flex;flex-direction:column;gap:24px;scroll-margin-top:16px}
 .application .app-tag{color:var(--cyan);font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
 .application h2{font-size:clamp(25px,4vw,34px)}
 .application p{margin:0;color:var(--soft);line-height:1.6}
-.application-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.verification-panel{margin:22px 0;padding:18px;border:1px solid rgba(103,232,249,.25);border-radius:16px;background:rgba(103,232,249,.045)}.verification-panel h3{margin:0 0 7px;font-size:17px}.verification-panel p{margin:0 0 14px;color:var(--muted,#aab)}.verification-row{display:flex;align-items:end;gap:12px;margin-top:12px}.verification-row label{flex:1;min-width:0}.verification-row button{white-space:nowrap}.verification-panel [hidden]{display:none!important}#verification-msg{margin-top:10px;font-size:14px}#verification-msg.ok{color:#4ade80}#verification-msg.err{color:#fb7185}#application-submit:disabled{opacity:.45;cursor:not-allowed}.application-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .application label{display:flex;flex-direction:column;gap:7px;color:var(--soft);font-size:14px}
 .application input,.application textarea{width:100%;min-width:0;padding:13px 14px;border:1px solid var(--line);border-radius:11px;background:var(--bg);color:var(--text);font:inherit}
 .application textarea{min-height:100px;resize:vertical}
@@ -294,15 +294,27 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
  <div class="app-tag">✦ Werde Teil unseres Teams</div>
  <h2 id="application-title">DJ-Bewerbung</h2>
  <p>Du liebst Musik und möchtest bei MALVO.EU RADIO auflegen? Dann bewirb dich als DJ. Fülle das Formular aus – unser Team meldet sich bei dir.</p>
+ <div class="verification-panel">
+  <h3>1. E-Mail-Adresse bestätigen</h3>
+  <p>Wir senden dir einen einmaligen 6-stelligen Code per E-Mail. Er ist 5 Minuten gültig.</p>
+  <div class="verification-row">
+   <label>Deine E-Mail-Adresse<input id="app-email" name="email" type="email" maxlength="190" autocomplete="email" required placeholder="name@example.com"></label>
+   <button type="button" id="send-verification-code">Code senden</button>
+  </div>
+  <div class="verification-row" id="verification-code-row" hidden>
+   <label>6-stelliger Bestätigungscode<input id="app-verification-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456"></label>
+   <button type="button" id="verify-email-code">E-Mail bestätigen</button>
+  </div>
+  <div id="verification-msg" role="status" aria-live="polite"></div>
+ </div>
  <div class="application-grid">
   <label>Dein Name<input id="app-name" name="name" type="text" maxlength="120" autocomplete="name" required placeholder="Vor- und Nachname"></label>
-  <label>Deine E-Mail-Adresse<input id="app-email" name="email" type="email" maxlength="190" autocomplete="email" required placeholder="name@example.com"></label>
   <label>Deine Musikrichtung<input id="app-style" name="music_style" type="text" maxlength="160" required placeholder="z. B. EDM, Charts, Techno"></label>
   <label>Wann kannst du senden?<input id="app-availability" name="availability" type="text" maxlength="500" placeholder="z. B. abends oder am Wochenende"></label>
  </div>
  <label>Hast du schon DJ-Erfahrung?<textarea id="app-experience" name="experience" maxlength="1000" placeholder="Erzähl uns kurz von deiner Erfahrung …"></textarea></label>
  <label>Deine Nachricht an uns<textarea id="app-message" name="message" maxlength="3000" placeholder="Warum möchtest du bei MALVO.EU RADIO mitmachen?"></textarea></label>
- <button type="submit" id="application-submit">Bewerbung absenden</button>
+ <button type="submit" id="application-submit" disabled>Bewerbung absenden</button>
  <div id="application-msg" role="status" aria-live="polite"></div>
 </form>
 </section>
@@ -482,9 +494,59 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   async function loadAnn() {
     try { const d = await (await fetch('/api/site/public-settings')).json(); if (d.announcement) { $('ann').textContent = d.announcement; $('ann').style.display = 'block'; } } catch (e) {}
   }
+  let djEmailVerified = false;
+  $('app-email').addEventListener('input', () => {
+    if (djEmailVerified) {
+      djEmailVerified = false;
+      $('application-submit').disabled = true;
+      $('verification-msg').className = 'err';
+      $('verification-msg').textContent = 'E-Mail-Adresse geändert. Bitte erneut bestätigen.';
+    }
+  });
+  $('send-verification-code').addEventListener('click', async () => {
+    const email = $('app-email').value.trim();
+    const status = $('verification-msg'), sendButton = $('send-verification-code');
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      status.className = 'err'; status.textContent = 'Bitte gib zuerst eine gültige E-Mail-Adresse ein.'; return;
+    }
+    sendButton.disabled = true; status.className = ''; status.textContent = 'Sende Bestätigungscode …';
+    try {
+      const response = await fetch('/api/site/dj-application/send-code', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({email})
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Code konnte nicht versendet werden.');
+      $('verification-code-row').hidden = false;
+      status.className = 'ok'; status.textContent = 'Code wurde versendet. Bitte prüfe auch deinen Spam-Ordner.';
+      $('app-verification-code').focus();
+    } catch (error) {
+      status.className = 'err'; status.textContent = error.message;
+    } finally { sendButton.disabled = false; }
+  });
+  $('verify-email-code').addEventListener('click', async () => {
+    const code = $('app-verification-code').value.trim();
+    const status = $('verification-msg'), verifyButton = $('verify-email-code');
+    verifyButton.disabled = true; status.className = ''; status.textContent = 'Prüfe den Code …';
+    try {
+      const response = await fetch('/api/site/dj-application/verify-code', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({code})
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Code konnte nicht bestätigt werden.');
+      djEmailVerified = true;
+      $('application-submit').disabled = false;
+      $('app-email').readOnly = true;
+      status.className = 'ok'; status.textContent = 'E-Mail erfolgreich bestätigt. Du kannst jetzt deine Bewerbung ausfüllen.';
+    } catch (error) {
+      status.className = 'err'; status.textContent = error.message;
+    } finally { verifyButton.disabled = false; }
+  });
   $('dj-application').addEventListener('submit', async e => {
     e.preventDefault();
     const msg = $('application-msg'), button = $('application-submit');
+    if (!djEmailVerified) {
+      msg.className = 'err'; msg.textContent = 'Bitte bestätige zuerst deine E-Mail-Adresse.'; return;
+    }
     const payload = {
       name: $('app-name').value.trim(),
       email: $('app-email').value.trim(),
@@ -493,7 +555,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
       experience: $('app-experience').value.trim(),
       message: $('app-message').value.trim()
     };
-    if (payload.name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email) || payload.music_style.length < 2) {
+    if (payload.name.length < 2 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email) || payload.music_style.length < 2) {
       msg.className = 'err'; msg.textContent = 'Bitte Name, gültige E-Mail-Adresse und Musikrichtung ausfüllen.'; return;
     }
     button.disabled = true; msg.className = ''; msg.textContent = 'Bewerbung wird gesendet …';
@@ -504,8 +566,11 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
       if (!r.ok) throw new Error(data.error || 'Bewerbung konnte nicht gesendet werden.');
       msg.className = 'ok'; msg.textContent = 'Vielen Dank! Deine DJ-Bewerbung ist bei MALVO.EU RADIO eingegangen.';
       $('dj-application').reset();
+      djEmailVerified = false; $('app-email').readOnly = false;
+      $('application-submit').disabled = true; $('verification-code-row').hidden = true;
+      $('verification-msg').textContent = '';
     } catch (err) { msg.className = 'err'; msg.textContent = err.message; }
-    button.disabled = false;
+    button.disabled = !djEmailVerified;
   });
   $('wunsch').addEventListener('submit', async e => {
     e.preventDefault(); const m = $('msg'), t = $('w1').value.trim();
