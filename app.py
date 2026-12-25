@@ -31,10 +31,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "48ba472486b310340a01d86622dd376332d6048ebe0c6ec78b4cfd9910c76196").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -552,6 +552,58 @@ a:hover{color:#8ce8ff}
 @media(hover:none){button:hover,a:hover,.btn:hover,.tab:hover,.primary:hover{transform:none;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){.malvo-particles{display:none}*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.malvo-loader,.malvo-transition{transition:none!important}}
 
+
+/* MALVO.EU RADIO — Cyberpunk Admin v3 */
+:root{color-scheme:dark;--bg:#070b18;--panel:#0d1528;--line:#1d3152;--text:#f4f7ff;--muted:#91a4c7;--cyan:#16cfff;--purple:#a855f7;--pink:#ed4bd2;--green:#22e6a2}
+html,body{min-height:100%;background:radial-gradient(ellipse at 75% -10%,#1d1b50 0%,#080d1b 48%,#060914 100%)!important;color:var(--text)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;background:linear-gradient(115deg,transparent 58%,rgba(22,207,255,.035),transparent 72%),radial-gradient(circle at 8% 85%,rgba(168,85,247,.08),transparent 28%)}
+header{height:68px;padding:12px 26px!important;background:rgba(5,9,20,.88)!important;border-bottom:1px solid #1b3155!important;box-shadow:0 8px 35px #0005;z-index:20}
+header h1{font-size:18px!important;letter-spacing:.7px!important;text-shadow:0 0 18px #16cfff66}
+header small{font-size:11px;letter-spacing:1.5px;text-transform:uppercase}
+header button{background:linear-gradient(110deg,#202c50,#171c39)!important;border-color:#354b79!important}
+main{max-width:none!important;margin:0!important;padding:24px 28px 50px!important;position:relative;z-index:1}
+#notice{grid-column:1/-1;background:#111f38!important;border:1px solid #28517a!important;color:#d9f5ff}
+#app{display:grid;grid-template-columns:224px minmax(0,1fr);gap:24px;align-items:start}
+#app nav{grid-column:1;grid-row:1;position:sticky;top:88px;display:flex;flex-direction:column;gap:7px;padding:15px 12px;border:1px solid #1b3155;border-radius:20px;background:linear-gradient(180deg,#0d1730ed,#090f20ed);box-shadow:0 18px 50px #0005}
+#app nav:before{content:"MALVO.EU  /  CONTROL";padding:7px 10px 13px;color:#7e91b8;font-size:10px;font-weight:700;letter-spacing:1.8px}
+#app .tab{width:100%;text-align:left;padding:12px 13px;border:1px solid transparent;background:transparent!important;color:#aab8d5!important;border-radius:11px;font-size:13px;font-weight:600;transition:.2s}
+#app .tab:hover{background:#152341!important;border-color:#27476e!important;color:white!important;transform:translateX(2px);box-shadow:0 0 18px #16cfff16}
+#app .tab.active{background:linear-gradient(100deg,#173b68,#28205a)!important;border-color:#287dc0!important;color:#fff!important;box-shadow:inset 3px 0 #16cfff,0 0 22px #168cff22}
+#app>.page{grid-column:2;grid-row:1;min-width:0}
+#dashboard .dash-welcome{position:relative;overflow:hidden;padding:26px 28px!important;border-radius:20px!important;border:1px solid #31527c!important;background:linear-gradient(112deg,#11284a 0%,#171b43 58%,#30174b 100%)!important;box-shadow:0 16px 45px #0005;margin:0 0 18px!important}
+#dashboard .dash-welcome:after{content:"♫";position:absolute;right:5%;top:-40px;font-size:190px;font-weight:700;color:#fff;opacity:.035;transform:rotate(-12deg)}
+#dashboard .dash-welcome h2{font-size:clamp(21px,2.4vw,30px)!important;letter-spacing:-.7px;margin-bottom:8px!important}
+#dashboard .dash-welcome p{font-size:13px!important;color:#b5c8e8!important}
+#dashboard .dash-actions{position:relative;z-index:1}
+#dashboard .dash-actions button{background:#101b34!important;border-color:#45618b!important;font-size:12px}
+#dashboard .grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:13px!important}
+#dashboard .grid>.panel{min-height:126px!important;margin:0!important;padding:18px!important;border-radius:17px!important;background:linear-gradient(145deg,#101d35,#0b1224)!important;border:1px solid #23466c!important;box-shadow:0 12px 30px #0003!important;color:#a9bad8;font-size:12px;font-weight:600;letter-spacing:.2px}
+#dashboard .grid>.panel:nth-child(2){border-color:#563b8b!important}
+#dashboard .grid>.panel:nth-child(3){border-color:#1d6687!important}
+#dashboard .grid>.panel:nth-child(4){border-color:#793c79!important}
+#dashboard .grid>.panel:nth-child(5),#dashboard .grid>.panel:nth-child(6),#dashboard .grid>.panel:nth-child(7){min-height:105px!important}
+#dashboard .stat{font-size:35px!important;font-weight:700;color:#21d4ff!important;text-shadow:0 0 20px #16cfff44;margin-top:12px!important}
+#dashboard .grid>.panel:nth-child(2) .stat{color:#bd8cff!important;text-shadow:0 0 20px #a855f744}
+#dashboard .grid>.panel:nth-child(4) .stat{color:#ff77db!important}
+#dashboard .grid>.panel:nth-child(5) .stat,#dashboard .grid>.panel:nth-child(6) .stat,#dashboard .grid>.panel:nth-child(7) .stat{font-size:28px!important}
+#statsUpdated{font-size:11px;margin:12px 2px 18px;color:#7f91b2!important}
+#dashboard>.panel{border:1px solid #213b60!important;background:linear-gradient(145deg,#0d172b,#0a1020)!important;border-radius:18px!important;margin-top:16px!important}
+#dashboard>.panel h3{margin-top:0;font-size:16px}
+#activity{line-height:1.9}
+.panel{border-radius:17px!important;border:1px solid #203957!important;background:linear-gradient(145deg,#0f192d,#0a1121)!important;box-shadow:0 12px 32px #0003!important}
+input,textarea,select{background:#080f20!important;border:1px solid #294366!important;color:#f4f7ff!important}
+input:focus,textarea:focus,select:focus{outline:2px solid #16cfff!important;box-shadow:0 0 18px #16cfff22}
+button,.tab{border-radius:10px!important}
+button.primary,.tab.active{background:linear-gradient(105deg,#087eb7,#6c39bc)!important;border:1px solid #4e9de2!important;color:white!important}
+button.danger{background:linear-gradient(105deg,#8b285e,#572044)!important;border:1px solid #b84785!important;color:#fff!important}
+table tr:hover td{background:#13213a}
+#login.admin-login{background:linear-gradient(150deg,#111e36,#0a1121)!important;border-color:#31517c!important}
+.admin-login-logo{background:linear-gradient(135deg,#12cfff,#8d45ec)!important}
+@media(max-width:1050px){#dashboard .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:760px){main{padding:16px 12px 35px!important}#app{grid-template-columns:1fr;gap:14px}#app nav{grid-column:1;grid-row:auto;position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:5px}#app nav:before{grid-column:1/-1}#app .tab{text-align:center;padding:10px 6px;font-size:11px}#app>.page{grid-column:1;grid-row:2}#dashboard .dash-welcome{padding:20px!important}#dashboard .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:390px){#dashboard .grid{grid-template-columns:1fr!important}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
 </style></head><body>
 <header><div><h1>📻 MALVO.EU RADIO – Admin-Zentrale</h1><small>Geschützter Verwaltungsbereich</small></div><button onclick="logout()">Abmelden</button></header>
 <main><div id="notice"></div>
@@ -573,10 +625,19 @@ a:hover{color:#8ce8ff}
 <button class="tab" data-tab="security">Sicherheit</button><button class="tab" data-tab="backup">Backups</button>
 </nav>
 <div id="dashboard" class="page">
-<div class="dash-welcome"><div><h2>Willkommen in deiner Radio-Zentrale 👋</h2><p>Verwalte DJs, Sendungen und deine MALVO.EU RADIO-Website an einem Ort.</p></div><div class="dash-actions"><button onclick="stats()">↻ Aktualisieren</button><button onclick="document.querySelector('[data-tab=\'djs\']').click()">🎧 DJs verwalten</button><button onclick="document.querySelector('[data-tab=\'schedule\']').click()">📅 Sendeplan</button></div></div>
-<div class="grid"><div class="panel">Admin-Konten<div class="stat" id="sUsers">–</div></div><div class="panel">Aktive DJs<div class="stat" id="sDjs">–</div></div><div class="panel">Neue Musikwünsche<div class="stat" id="sWishes">–</div></div><div class="panel">Offene Support-Tickets<div class="stat" id="sTickets">–</div></div><div class="panel">Offene DJ-Bewerbungen<div class="stat" id="sApplications">–</div></div><div class="panel">Team online<div class="stat" id="sOnlineTeam">–</div></div><div class="panel">DJ aktuell wirklich LIVE<div class="stat" id="sLiveShows">–</div></div></div>
+<div class="dash-welcome"><div><h2>Admin-Dashboard</h2><p>Willkommen zurück in deiner MALVO.EU RADIO Kontrollzentrale.</p></div><div class="dash-actions"><button onclick="stats()">↻ Aktualisieren</button><button onclick="document.querySelector('[data-tab=\'djs\']').click()">🎧 DJs verwalten</button><button onclick="document.querySelector('[data-tab=\'schedule\']').click()">▦ Sendeplan</button></div></div>
+<div class="grid">
+<div class="panel">♛ Admin-Konten<div class="stat" id="sUsers">–</div></div>
+<div class="panel">🎧 Aktive DJs<div class="stat" id="sDjs">–</div></div>
+<div class="panel">♫ Neue Musikwünsche<div class="stat" id="sWishes">–</div></div>
+<div class="panel">♡ Offene Support-Tickets<div class="stat" id="sTickets">–</div></div>
+<div class="panel">✦ DJ-Bewerbungen<div class="stat" id="sApplications">–</div></div>
+<div class="panel">◉ Team online<div class="stat" id="sOnlineTeam">–</div></div>
+<div class="panel">● DJs gerade LIVE<div class="stat" id="sLiveShows">–</div></div>
+</div>
 <p class="muted" id="statsUpdated">Statistiken werden geladen …</p>
-<div class="panel"><h3>Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
+<div class="panel"><h3>⚡ Schnellzugriff</h3><div class="dash-actions"><button onclick="document.querySelector('[data-tab=\'radio\']').click()">📻 Radio-Einstellungen</button><button onclick="document.querySelector('[data-tab=\'wishes\']').click()">♫ Musikwünsche</button><button onclick="document.querySelector('[data-tab=\'tickets\']').click()">▣ Support-Tickets</button><button onclick="document.querySelector('[data-tab=\'applications\']').click()">✦ DJ-Bewerbungen</button><button onclick="document.querySelector('[data-tab=\'website\']').click()">⌘ Website</button><button onclick="document.querySelector('[data-tab=\'backup\']').click()">⬇ Backup erstellen</button></div></div>
+<div class="panel"><h3>◷ Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
 </div>
 <div id="users" class="page hidden"><div class="panel"><h2>Benutzerverwaltung</h2><div class="row"><div><label>Benutzername</label><input id="newUser"></div><div><label>Passwort (mind. 14 Zeichen)</label><input id="newPass" type="password"></div></div><button class="primary" onclick="createUser()">Moderator erstellen</button><div id="userList"></div></div></div>
 <div id="djs" class="page hidden">
