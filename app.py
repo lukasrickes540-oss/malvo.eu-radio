@@ -5,6 +5,10 @@ import os
 import re
 import secrets
 import hashlib
+import urllib.request
+import urllib.error
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -34,10 +38,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "2e00158e54fd5a5b7e0b85fbce42cd5836395616e0f769897814e073d11cb887").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -2832,6 +2836,85 @@ def admin_save_website():
     setting_set("site_settings", "announcement", announcement)
     audit(current_user(), "website_settings_updated", f"maintenance={maintenance}")
     return jsonify(ok=True)
+
+
+
+
+# =========================================================
+# MDR WELT NEWS – public RSS preview, cached for 10 minutes
+# =========================================================
+
+_MDR_NEWS_CACHE = {"expires": 0, "items": []}
+
+
+class _NewsTextParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        value = " ".join((data or "").split())
+        if value:
+            self.parts.append(value)
+
+
+def _news_plain_text(value, limit=240):
+    parser = _NewsTextParser()
+    try:
+        parser.feed(value or "")
+    except Exception:
+        return ""
+    return " ".join(parser.parts)[:limit]
+
+
+@app.get("/api/site/news")
+@limiter.limit("30 per minute")
+def public_mdr_world_news():
+    now = datetime.now(timezone.utc).timestamp()
+    if _MDR_NEWS_CACHE["expires"] > now:
+        return jsonify(items=_MDR_NEWS_CACHE["items"], source="MDR", updated_at=now_iso(datetime.now(timezone.utc)))
+
+    feed_url = "https://www.mdr.de/nachrichten/index-rss.xml"
+    try:
+        request_obj = urllib.request.Request(
+            feed_url,
+            headers={"User-Agent": "MALVO.EU-RADIO-News/1.0 (+https://malvo.eu)"}
+        )
+        with urllib.request.urlopen(request_obj, timeout=8) as response:
+            if response.status != 200:
+                raise RuntimeError("MDR-Feed nicht erreichbar")
+            raw = response.read(2_000_000)
+        root = ET.fromstring(raw)
+        items = []
+        for node in root.findall(".//item"):
+            title = _news_plain_text(node.findtext("title", ""), 180)
+            link = (node.findtext("link", "") or "").strip()
+            description = _news_plain_text(node.findtext("description", ""), 260)
+            pub_date = _news_plain_text(node.findtext("pubDate", ""), 80)
+            parsed = urlsplit(link)
+            if parsed.scheme != "https" or parsed.hostname not in ("www.mdr.de", "mdr.de"):
+                continue
+            # Only world / international coverage is shown in this section.
+            if "/nachrichten/welt/" not in parsed.path and "/nachrichten/osteuropa/" not in parsed.path:
+                continue
+            if not title:
+                continue
+            items.append({
+                "title": title,
+                "description": description,
+                "url": link,
+                "published": pub_date
+            })
+            if len(items) >= 8:
+                break
+
+        _MDR_NEWS_CACHE["items"] = items
+        _MDR_NEWS_CACHE["expires"] = now + 600
+        return jsonify(items=items, source="MDR", updated_at=now_iso(datetime.now(timezone.utc)))
+    except Exception:
+        app.logger.warning("MDR-Weltnachrichten konnten nicht geladen werden.", exc_info=True)
+        cached = _MDR_NEWS_CACHE["items"]
+        return jsonify(items=cached, source="MDR", unavailable=not bool(cached)), 200
 
 
 @app.get("/api/site/public-settings")
