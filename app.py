@@ -2033,11 +2033,14 @@ def dj_start_live():
             dj=cur.fetchone()
             if not dj:
                 return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
-            cur.execute("""SELECT is_live,dj_id,started_at,
-                                   (started_at >= NOW() - INTERVAL 8 HOUR) AS is_fresh
-                            FROM radio_live_status WHERE id=1 FOR UPDATE""")
+            cur.execute("""SELECT s.is_live,s.dj_id,s.started_at,
+                                   (s.started_at >= NOW() - INTERVAL 8 HOUR) AS is_fresh,
+                                   COALESCE(d.active,0) AS dj_active
+                            FROM radio_live_status s
+                            LEFT JOIN dj_accounts d ON d.id=s.dj_id
+                            WHERE s.id=1 FOR UPDATE""")
             state=cur.fetchone()
-            if state and state["is_live"] and state["is_fresh"] and state["dj_id"] != session["dj_id"]:
+            if state and state["is_live"] and state["is_fresh"] and state["dj_active"] and state["dj_id"] != session["dj_id"]:
                 return jsonify(error="Ein anderer DJ ist bereits als LIVE eingetragen."),409
             if not title:
                 cur.execute("""SELECT title FROM dj_schedule WHERE dj_id=%s AND starts_at<=NOW() AND ends_at>NOW()
@@ -2695,8 +2698,10 @@ def admin_stats():
             applications = cur.fetchone()["n"]
             cur.execute("SELECT COUNT(*) AS n FROM team_online_peers WHERE last_seen >= NOW() - INTERVAL 45 SECOND")
             online_team = cur.fetchone()["n"]
-            cur.execute("""SELECT COUNT(*) AS n FROM radio_live_status
-                           WHERE id=1 AND is_live=1 AND started_at >= NOW() - INTERVAL 8 HOUR""")
+            cur.execute("""SELECT COUNT(*) AS n FROM radio_live_status s
+                           JOIN dj_accounts d ON d.id=s.dj_id
+                           WHERE s.id=1 AND s.is_live=1 AND d.active=1
+                             AND s.started_at >= NOW() - INTERVAL 8 HOUR""")
             live_shows = cur.fetchone()["n"]
             cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 8")
             recent = cur.fetchall()
