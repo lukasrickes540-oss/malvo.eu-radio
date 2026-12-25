@@ -173,7 +173,7 @@ function showVoiceUsers(peers){
  count.textContent=(peers.length+(voiceStream?1:0))+' verbunden';
  const cards=[];
  if(voiceStream){const me=make('div','voice-user me');me.dataset.peerId='self';me.append(make('div','voice-avatar','DU'),make('b','', 'Du'),make('span','voice-mic',voiceStream.getAudioTracks()[0]?.enabled?'🎙 Mikrofon aktiv':'🔇 Stummgeschaltet'));cards.push(me)}
- peers.forEach(p=>{const card=make('div','voice-user');card.dataset.peerId=p.peer_id;const initials=String(p.display_name||'Team').split(/\\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();card.append(make('div','voice-avatar',initials||'👤'),make('b','',p.display_name||'Teammitglied'),make('span','voice-mic','🎧 Verbunden'));cards.push(card)});
+ peers.forEach(p=>{const card=make('div','voice-user');card.dataset.peerId='peer:'+p.peer_id;const initials=String(p.display_name||'Team').split(/\\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();card.append(make('div','voice-avatar',initials||'👤'),make('b','',p.display_name||'Teammitglied'),make('span','voice-mic','🎧 Verbunden'));cards.push(card)});
  if(!cards.length){const empty=make('div','voice-user');empty.append(make('div','voice-avatar','🔊'),make('b','','Team-Lounge'),make('span','voice-mic','Noch niemand im Kanal'));cards.push(empty)}
  box.replaceChildren(...cards);
 }
