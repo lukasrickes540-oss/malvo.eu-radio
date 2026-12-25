@@ -506,7 +506,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
   $('send-verification-code').addEventListener('click', async () => {
     const email = $('app-email').value.trim();
     const status = $('verification-msg'), sendButton = $('send-verification-code');
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       status.className = 'err'; status.textContent = 'Bitte gib zuerst eine gültige E-Mail-Adresse ein.'; return;
     }
     sendButton.disabled = true; status.className = ''; status.textContent = 'Sende Bestätigungscode …';
@@ -555,7 +555,7 @@ footer a:hover{color:var(--cyan);text-shadow:0 0 14px currentColor}
       experience: $('app-experience').value.trim(),
       message: $('app-message').value.trim()
     };
-    if (payload.name.length < 2 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(payload.email) || payload.music_style.length < 2) {
+    if (payload.name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email) || payload.music_style.length < 2) {
       msg.className = 'err'; msg.textContent = 'Bitte Name, gültige E-Mail-Adresse und Musikrichtung ausfüllen.'; return;
     }
     button.disabled = true; msg.className = ''; msg.textContent = 'Bewerbung wird gesendet …';
