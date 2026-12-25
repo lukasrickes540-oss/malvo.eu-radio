@@ -179,6 +179,8 @@ def init_db():
                     created_by VARCHAR(80) NOT NULL,
                     status VARCHAR(20) NOT NULL DEFAULT 'open',
                     priority VARCHAR(20) NOT NULL DEFAULT 'normal',
+                    category VARCHAR(30) NOT NULL DEFAULT 'support',
+                    assigned_to VARCHAR(80) NULL,
                     staff_reply TEXT NULL,
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -187,6 +189,10 @@ def init_db():
                     INDEX idx_ticket_created (created_at)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
+            ensure_column(cur, "support_tickets", "category", "VARCHAR(30) NOT NULL DEFAULT 'support'")
+            ensure_column(cur, "support_tickets", "assigned_to", "VARCHAR(80) NULL")
+            cur.execute("UPDATE support_tickets SET category='dj_application', status='pending' WHERE subject LIKE 'DJ-Bewerbung:%' AND category='support'")
+
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS radio_wishes (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -2374,7 +2380,7 @@ def own_tickets():
 def admin_tickets():
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT * FROM support_tickets ORDER BY created_at DESC LIMIT 300")
+            cur.execute("SELECT * FROM support_tickets WHERE category='support' ORDER BY created_at DESC LIMIT 300")
             rows = cur.fetchall()
     for row in rows:
         row["created_at"] = now_iso(row["created_at"])
@@ -2389,12 +2395,16 @@ def admin_update_ticket(ticket_id):
     data = json_body()
     status = str(data.get("status", "open"))
     reply = str(data.get("staff_reply", ""))[:10000]
+    priority = str(data.get("priority", "normal"))
+    assigned_to = str(data.get("assigned_to", "")).strip()[:80] or None
     if status not in ("open", "in_progress", "closed"):
         return jsonify(error="Ungültiger Ticket-Status."), 400
+    if priority not in ("low", "normal", "high", "urgent"):
+        return jsonify(error="Ungültige Priorität."), 400
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE support_tickets SET status=%s,staff_reply=%s WHERE id=%s",
-                        (status, reply, ticket_id))
+            cur.execute("UPDATE support_tickets SET status=%s,staff_reply=%s,priority=%s,assigned_to=%s WHERE id=%s AND category='support'",
+                        (status, reply, priority, assigned_to, ticket_id))
             changed = cur.rowcount
     if not changed:
         return jsonify(error="Ticket nicht gefunden."), 404
@@ -2515,12 +2525,45 @@ def public_dj_application():
         with conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO support_tickets
-                   (subject,message,created_by,priority)
-                   VALUES (%s,%s,%s,'normal')""",
+                   (subject,message,created_by,priority,category,status)
+                   VALUES (%s,%s,%s,'normal','dj_application','pending')""",
                 (f"DJ-Bewerbung: {name}", details, f"Website: {name}")
             )
             application_id = cur.lastrowid
     return jsonify(ok=True, application_id=application_id), 201
+
+
+@app.get("/api/admin/applications")
+@admin_required
+def admin_applications():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""SELECT id,subject,message,created_by,status,priority,created_at,updated_at
+                           FROM support_tickets WHERE category='dj_application'
+                           ORDER BY created_at DESC LIMIT 300""")
+            rows = cur.fetchall()
+    for row in rows:
+        row["created_at"] = now_iso(row["created_at"])
+        row["updated_at"] = now_iso(row["updated_at"])
+    return jsonify(applications=rows)
+
+
+@app.patch("/api/admin/applications/<int:application_id>")
+@admin_required
+@csrf_required
+def admin_update_application(application_id):
+    status = str(json_body().get("status", "pending"))
+    if status not in ("pending", "reviewing", "accepted", "rejected"):
+        return jsonify(error="Ungültiger Bewerbungsstatus."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE support_tickets SET status=%s WHERE id=%s AND category='dj_application'",
+                        (status, application_id))
+            changed = cur.rowcount
+    if not changed:
+        return jsonify(error="DJ-Bewerbung nicht gefunden."), 404
+    audit(current_user(), "dj_application_updated", f"Bewerbung #{application_id}: {status}")
+    return jsonify(ok=True)
 
 
 @app.get("/api/admin/api-keys")
@@ -2586,14 +2629,22 @@ def admin_stats():
             active_djs = cur.fetchone()["n"]
             cur.execute("SELECT COUNT(*) AS n FROM radio_wishes WHERE status='new'")
             new_wishes = cur.fetchone()["n"]
-            cur.execute("SELECT COUNT(*) AS n FROM support_tickets WHERE status!='closed'")
+            cur.execute("SELECT COUNT(*) AS n FROM support_tickets WHERE category='support' AND status!='closed'")
             tickets = cur.fetchone()["n"]
+            cur.execute("SELECT COUNT(*) AS n FROM support_tickets WHERE category='dj_application' AND status IN ('pending','reviewing')")
+            applications = cur.fetchone()["n"]
+            cur.execute("SELECT COUNT(*) AS n FROM team_online_peers WHERE last_seen >= NOW() - INTERVAL 45 SECOND")
+            online_team = cur.fetchone()["n"]
+            cur.execute("SELECT COUNT(*) AS n FROM dj_schedule WHERE starts_at <= NOW() AND ends_at > NOW()")
+            live_shows = cur.fetchone()["n"]
             cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 8")
             recent = cur.fetchall()
     for row in recent:
         row["created_at"] = now_iso(row["created_at"])
     return jsonify(users=users, active_djs=active_djs, new_wishes=new_wishes,
-                   open_tickets=tickets, recent=recent)
+                   open_tickets=tickets, pending_applications=applications,
+                   online_team=online_team, live_shows=live_shows, recent=recent,
+                   refreshed_at=datetime.now(timezone.utc).isoformat())
 
 
 @app.get("/api/admin/audit")
