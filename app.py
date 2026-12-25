@@ -919,7 +919,7 @@ def team_voice_heartbeat():
                 return jsonify(error="Sprachkanal nicht gefunden."), 404
             cur.execute("SELECT channel_id FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
             existing = cur.fetchone()
-            if channel["locked"] and not (existing and int(existing["channel_id"]) == channel_id):
+            if channel["locked"] and not team_voice_manager_required() and not (existing and int(existing["channel_id"]) == channel_id):
                 return jsonify(error="Dieser Sprachkanal ist gesperrt."), 403
             cur.execute("""INSERT INTO team_voice_peers (peer_id,display_name,channel_id,last_seen)
                            VALUES (%s,%s,%s,NOW())
