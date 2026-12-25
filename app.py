@@ -577,7 +577,7 @@ a:hover{color:#8ce8ff}
 <div id="wishes" class="page hidden">
 <div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
 </div>
-<div id="tickets" class="page hidden"><div class="panel"><div class="row" style="align-items:center;justify-content:space-between"><h2>Support-System</h2><button class="danger" onclick="deleteAllTickets()">Alle Tickets löschen</button></div><p class="muted">Tickets priorisieren, zuweisen, beantworten, schließen oder löschen.</p><div id="ticketList"></div></div></div>
+<div id="tickets" class="page hidden"><div class="panel"><div class="row" style="align-items:center;justify-content:space-between"><h2>Support-System</h2><button class="danger" onclick="deleteAllTickets()">Alle Support-Tickets löschen</button></div><p class="muted">Tickets priorisieren, zuweisen, beantworten, schließen oder löschen.</p><div id="ticketList"></div></div></div>
 <div id="applications" class="page hidden"><div class="panel"><h2>🎧 DJ-Bewerbungen</h2><p class="muted">Bewerbungen von der Website prüfen und den Bearbeitungsstatus setzen.</p><div id="applicationList">Lade Bewerbungen …</div></div></div>
 <div id="website" class="page hidden"><div class="panel"><h2>Website-Verwaltung</h2><label>Wartungsmodus</label><select id="maintenance"><option value="false">Aus</option><option value="true">Ein</option></select><label>Wartungstext</label><input id="maintenanceMessage"><label>Ankündigung</label><textarea id="announcement"></textarea><button class="primary" onclick="saveWebsite()">Einstellungen speichern</button></div></div>
 <div id="api" class="page hidden"><div class="panel"><h2>API-Verwaltung</h2><label>Name des API-Schlüssels</label><input id="apiLabel"><button class="primary" onclick="createKey()">API-Schlüssel erstellen</button><p id="newToken"></p><div id="keyList"></div></div></div>
@@ -2375,9 +2375,9 @@ def admin_delete_ticket(ticket_id):
 def admin_delete_all_tickets():
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) AS n FROM support_tickets")
+            cur.execute("SELECT COUNT(*) AS n FROM support_tickets WHERE category='support'")
             count = cur.fetchone()["n"]
-            cur.execute("DELETE FROM support_tickets")
+            cur.execute("DELETE FROM support_tickets WHERE category='support'")
     audit(current_user(), "support_tickets_deleted_all", f"{count} Tickets vollständig gelöscht")
     return jsonify(ok=True, deleted=count)
 
@@ -2504,7 +2504,11 @@ def admin_update_application(application_id):
                         (status, application_id))
             changed = cur.rowcount
     if not changed:
-        return jsonify(error="DJ-Bewerbung nicht gefunden."), 404
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM support_tickets WHERE id=%s AND category='dj_application'", (application_id,))
+                if not cur.fetchone():
+                    return jsonify(error="DJ-Bewerbung nicht gefunden."), 404
     audit(current_user(), "dj_application_updated", f"Bewerbung #{application_id}: {status}")
     return jsonify(ok=True)
 
