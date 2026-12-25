@@ -164,9 +164,14 @@ async function pollVoice(){
  try{
   const r=await fetch('/api/team/voice/heartbeat',{method:'POST',headers:teamHeaders(),body:'{}'});if(!r.ok)throw new Error('Verbindung zum Sprachkanal verloren.');const d=await r.json();voicePeerId=d.peer_id;const peers=d.peers||[];showVoiceUsers(peers);
   for(const p of peers){if(!voicePeers.has(p.peer_id)&&voicePeerId<p.peer_id)await startOffer(p.peer_id)}
+  voiceStatus('Im Sprachkanal · '+(peers.length+1)+' verbunden',true);
+ }catch(e){document.getElementById('voiceError').textContent=e.message}
+}
+async function pollSignals(){
+ if(!voiceStream)return;
+ try{
   const sr=await fetch('/api/team/voice/signals?after='+signalLastId,{cache:'no-store'});if(!sr.ok)throw new Error('Sprachsignale konnten nicht geladen werden.');const sd=await sr.json();
   for(const s of sd.signals||[]){signalLastId=Math.max(signalLastId,Number(s.id)||0);await processSignal(s)}
-  voiceStatus('Im Sprachkanal · '+(peers.length+1)+' verbunden',true);
  }catch(e){document.getElementById('voiceError').textContent=e.message}
 }
 async function joinVoice(){
@@ -175,8 +180,8 @@ async function joinVoice(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('Mikrofonzugriff wird hier nicht unterstützt. Bitte die Seite über HTTPS öffnen.');
   voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
   document.getElementById('voiceMute').disabled=false;document.getElementById('voiceLeave').disabled=false;
-  voiceStatus('Verbinde mit dem Sprachkanal …',true);await pollVoice();
-  voiceTimer=setInterval(pollVoice,10000);signalTimer=setInterval(pollVoice,2500);
+  voiceStatus('Verbinde mit dem Sprachkanal …',true);await pollVoice();await pollSignals();
+  voiceTimer=setInterval(pollVoice,10000);signalTimer=setInterval(pollSignals,2500);
  }catch(e){if(voiceStream){voiceStream.getTracks().forEach(x=>x.stop());voiceStream=null}voiceStatus('Du bist nicht im Sprachkanal.');document.getElementById('voiceError').textContent=e.message;btn.disabled=false}
 }
 async function leaveVoice(){
