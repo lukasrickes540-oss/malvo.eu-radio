@@ -288,6 +288,13 @@ async function loadVoiceChannels(){
   if(current){voiceChannelId=Number(current.id);voiceChannelLocked=!!current.locked;document.getElementById('voiceRoomTitle').textContent=(voiceChannelLocked?'🔒 ':'🔊 ')+current.name;document.getElementById('voiceLockState').textContent=voiceChannelLocked?'Gesperrt':'Offen';document.getElementById('toggleVoiceLock').textContent=voiceChannelLocked?'🔓 Kanal entsperren':'🔒 Kanal sperren';
    const permissions=document.getElementById('voiceRolePermissions');permissions.replaceChildren();
    ['Moderator','DJ','Teammitglied'].forEach(role=>{const label=make('label','voice-role-option');const cb=document.createElement('input');cb.type='checkbox';cb.value=role;cb.checked=(current.allowed_roles||['Moderator','DJ','Teammitglied']).includes(role);label.append(cb,document.createTextNode(role));permissions.append(label)});
+  }else{
+   voiceChannelId=0;voiceChannelLocked=true;
+   document.getElementById('voiceRoomTitle').textContent='🔒 Kein freigegebener Sprachkanal';
+   document.getElementById('voiceLockState').textContent='Keine Berechtigung';
+   document.getElementById('voiceChannelList').replaceChildren(make('p','status','Für deine Rolle sind keine Sprachkanäle freigegeben.'));
+   document.getElementById('voiceJoin').disabled=true;
+   document.getElementById('voiceRoomAdmin').classList.add('hidden');
   }
  }catch(e){document.getElementById('voiceError').textContent=e.message}
 }
