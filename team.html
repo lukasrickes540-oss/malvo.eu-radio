@@ -81,9 +81,9 @@ footer{margin-top:20px;padding:15px 20px;border-top:1px solid #174b9b;border-bot
  <section class="tool-panel" aria-labelledby="voiceTitle">
   <h2 id="voiceTitle">🎙️ Voice-Kanal</h2><p class="tool-sub">Wie bei Discord: Sprachraum, Teilnehmer und Mikrofon-Steuerung.</p>
   <div class="discord-voice">
-   <aside class="voice-channel-list"><div class="voice-channel-label">SPRACHKANÄLE</div><div class="voice-channel">🔊 <span>Team-Lounge<small>Offener Team-Sprachraum</small></span></div></aside>
+   <aside class="voice-channel-list"><div class="voice-channel-label">SPRACHKANÄLE</div><div id="voiceChannelList"></div><div id="voiceChannelAdmin" class="voice-admin hidden"><input id="newVoiceChannelName" maxlength="80" placeholder="Neuer Sprachkanal"><button id="createVoiceChannel" type="button">＋ Kanal erstellen</button></div></aside>
    <div class="voice-room">
-    <div class="voice-room-head"><strong>🔊 Team-Lounge</strong><span id="voiceCount">0 verbunden</span></div>
+    <div class="voice-room-head"><strong id="voiceRoomTitle">🔊 Team-Lounge</strong><span id="voiceCount">0 verbunden</span></div><div id="voiceRoomAdmin" class="voice-admin hidden"><button id="toggleVoiceLock" type="button">🔒 Kanal sperren</button><span id="voiceLockState"></span></div>
     <div class="voice-state"><span id="voiceDot" class="voice-dot"></span><span id="voiceStatus">Du bist nicht im Sprachkanal.</span></div>
     <div id="voiceUsers" class="voice-users"><div class="voice-user me"><div class="voice-avatar">DU</div><b>Du</b><span class="voice-mic">Noch nicht verbunden</span></div></div>
     <div class="voice-controls"><button id="voiceJoin" type="button">🎧 Beitreten</button><button id="voiceMute" class="secondary" type="button" disabled>🎙 Mikrofon aus</button><button id="voiceLeave" class="disconnect" type="button" disabled>☎ Trennen</button></div>
@@ -107,7 +107,7 @@ async function showTeam(){
   const response=await fetch('/api/team/members',{cache:'no-store'});if(!response.ok)throw new Error('Deine Team-Sitzung ist abgelaufen. Bitte melde dich erneut an.');
   const data=await response.json(),members=data.djs||[];
   document.getElementById('accessLabel').textContent='Angemeldet: '+(data.access_label||'Team');
-  teamCsrf=data.csrf||teamCsrf;document.getElementById('myTeamRole').textContent='♛ '+(data.role||'Teammitglied');startTeamTools();
+  teamCsrf=data.csrf||teamCsrf;teamRole=data.role||'Teammitglied';document.getElementById('myTeamRole').textContent='♛ '+teamRole;startTeamTools();loadVoiceChannels();
   if(!members.length){teamList.replaceChildren(make('p','status','Noch keine Teammitglieder angelegt.'));return}
   teamList.replaceChildren(...members.map((member,index)=>{
    const card=make('article','team-card');card.style.animationDelay=Math.min(index*90,600)+'ms';
@@ -123,7 +123,7 @@ async function showTeam(){
  }catch(e){inside.classList.add('hidden');gate.classList.remove('hidden');errorBox.textContent=e.message}
 }
 
-let teamCsrf='',chatLastId=0,chatTimer=null,voiceTimer=null,signalTimer=null,voiceStream=null,voicePeerId='',signalLastId=0,onlineTimer=null,seenOnline=new Set(),onlineFirstLoad=true;
+let teamCsrf='',chatLastId=0,chatTimer=null,voiceTimer=null,signalTimer=null,voiceStream=null,voicePeerId='',signalLastId=0,onlineTimer=null,seenOnline=new Set(),onlineFirstLoad=true,teamRole='Teammitglied',voiceChannelId=1,voiceChannelLocked=false;
 let joinAudioContext=null;document.addEventListener('pointerdown',()=>{try{const C=window.AudioContext||window.webkitAudioContext;if(C&&!joinAudioContext)joinAudioContext=new C();if(joinAudioContext&&joinAudioContext.state==='suspended')joinAudioContext.resume()}catch(e){}},{once:true});
 function playJoinTone(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=joinAudioContext||(joinAudioContext=new C()),osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(740,ctx.currentTime);osc.frequency.setValueAtTime(990,ctx.currentTime+.12);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.12,ctx.currentTime+.025);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.32);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.34);osc.onended=()=>{}}catch(e){}}
 async function pollOnline(){try{const r=await fetch('/api/team/presence',{method:'POST',headers:teamHeaders(),body:'{}',cache:'no-store'});if(!r.ok)return;const d=await r.json(),peers=d.peers||[],list=document.getElementById('online-list'),ids=new Set(peers.map(p=>p.peer_id));if(!onlineFirstLoad&&peers.some(p=>!seenOnline.has(p.peer_id)&&p.peer_id!==d.peer_id))playJoinTone();seenOnline=ids;onlineFirstLoad=false;list.replaceChildren(...peers.map(p=>{const row=make('div','online-person');row.append(make('span','online-dot'),make('span','',p.display_name||'Teammitglied'),make('small',p.role==='Owner'?'role-owner':'',p.role||'Teammitglied'));return row}));if(!peers.length)list.append(make('span','status','Niemand online.'))}catch(e){}}
@@ -181,7 +181,7 @@ function showVoiceUsers(peers){
  box.replaceChildren(...cards);
 }
 async function sendSignal(to_peer,kind,payload={}){
- const r=await fetch('/api/team/voice/signal',{method:'POST',headers:teamHeaders(),body:JSON.stringify({to_peer,kind,payload})});
+ const r=await fetch('/api/team/voice/signal',{method:'POST',headers:teamHeaders(),body:JSON.stringify({to_peer,kind,payload,channel_id:voiceChannelId})});
  if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||'Sprachsignal konnte nicht gesendet werden.')}
 }
 async function getPeer(peerId){
@@ -220,7 +220,7 @@ function removePeer(peerId){stopSpeakingMeter('peer:'+peerId);const state=voiceP
 async function pollVoice(){
  if(!voiceStream)return;
  try{
-  const r=await fetch('/api/team/voice/heartbeat',{method:'POST',headers:teamHeaders(),body:'{}'});if(!r.ok)throw new Error('Verbindung zum Sprachkanal verloren.');const d=await r.json();voicePeerId=d.peer_id;const peers=d.peers||[];showVoiceUsers(peers);
+  const r=await fetch('/api/team/voice/heartbeat',{method:'POST',headers:teamHeaders(),body:JSON.stringify({channel_id:voiceChannelId})});if(!r.ok)throw new Error('Verbindung zum Sprachkanal verloren.');const d=await r.json();voicePeerId=d.peer_id;const peers=d.peers||[];showVoiceUsers(peers);
   for(const p of peers){if(!voicePeers.has(p.peer_id)&&voicePeerId<p.peer_id)await startOffer(p.peer_id)}
   voiceStatus('Im Sprachkanal · '+(peers.length+1)+' verbunden',true);
  }catch(e){document.getElementById('voiceError').textContent=e.message}
@@ -228,7 +228,7 @@ async function pollVoice(){
 async function pollSignals(){
  if(!voiceStream)return;
  try{
-  const sr=await fetch('/api/team/voice/signals?after='+signalLastId,{cache:'no-store'});if(!sr.ok)throw new Error('Sprachsignale konnten nicht geladen werden.');const sd=await sr.json();
+  const sr=await fetch('/api/team/voice/signals?after='+signalLastId+'&channel_id='+voiceChannelId,{cache:'no-store'});if(!sr.ok)throw new Error('Sprachsignale konnten nicht geladen werden.');const sd=await sr.json();
   for(const s of sd.signals||[]){signalLastId=Math.max(signalLastId,Number(s.id)||0);await processSignal(s)}
  }catch(e){document.getElementById('voiceError').textContent=e.message}
 }
@@ -254,6 +254,43 @@ async function leaveVoice(){
 }
 document.getElementById('voiceJoin').addEventListener('click',joinVoice);
 document.getElementById('voiceLeave').addEventListener('click',leaveVoice);
+
+document.getElementById('createVoiceChannel').addEventListener('click',createVoiceChannel);
+document.getElementById('toggleVoiceLock').addEventListener('click',toggleVoiceLock);
+async function loadVoiceChannels(){
+ try{
+  const r=await fetch('/api/team/voice/channels',{cache:'no-store'});if(!r.ok)throw new Error('Sprachkanäle konnten nicht geladen werden.');
+  const d=await r.json();teamRole=d.role||teamRole;
+  const admin=['Owner','Admin'].includes(teamRole);
+  document.getElementById('voiceChannelAdmin').classList.toggle('hidden',!admin);
+  document.getElementById('voiceRoomAdmin').classList.toggle('hidden',!admin);
+  const list=document.getElementById('voiceChannelList'),channels=d.channels||[];
+  list.replaceChildren(...channels.map(ch=>{
+   const item=make('button','voice-channel'+(Number(ch.id)===voiceChannelId?' active':''),'');
+   item.type='button';item.append(make('span','',(ch.locked?'🔒 ':'🔊 ')+ch.name),make('small','',(ch.count||0)+' verbunden'+(ch.locked?' · Gesperrt':'')));
+   item.addEventListener('click',()=>selectVoiceChannel(Number(ch.id),ch.name,!!ch.locked));return item;
+  }));
+  const current=channels.find(ch=>Number(ch.id)===voiceChannelId)||channels[0];
+  if(current){voiceChannelId=Number(current.id);voiceChannelLocked=!!current.locked;document.getElementById('voiceRoomTitle').textContent=(voiceChannelLocked?'🔒 ':'🔊 ')+current.name;document.getElementById('voiceLockState').textContent=voiceChannelLocked?'Gesperrt':'Offen';document.getElementById('toggleVoiceLock').textContent=voiceChannelLocked?'🔓 Kanal entsperren':'🔒 Kanal sperren'}
+ }catch(e){document.getElementById('voiceError').textContent=e.message}
+}
+async function createVoiceChannel(){
+ const input=document.getElementById('newVoiceChannelName'),name=input.value.trim();if(!name)return;
+ try{const r=await fetch('/api/team/voice/channels',{method:'POST',headers:teamHeaders(),body:JSON.stringify({name})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Kanal konnte nicht erstellt werden.');input.value='';await loadVoiceChannels();await selectVoiceChannel(Number(d.id),name,false)}
+ catch(e){document.getElementById('voiceError').textContent=e.message}
+}
+async function toggleVoiceLock(){
+ try{const r=await fetch('/api/team/voice/channels/'+voiceChannelId,{method:'PATCH',headers:teamHeaders(),body:JSON.stringify({locked:!voiceChannelLocked})}),d=await r.json();if(!r.ok)throw new Error(d.error||'Kanalstatus konnte nicht geändert werden.');voiceChannelLocked=!voiceChannelLocked;await loadVoiceChannels()}
+ catch(e){document.getElementById('voiceError').textContent=e.message}
+}
+async function selectVoiceChannel(id,name,locked){
+ if(id===voiceChannelId){voiceChannelLocked=locked;return}
+ if(voiceStream)await leaveVoice();
+ voiceChannelId=id;voiceChannelLocked=locked;signalLastId=0;
+ document.getElementById('voiceRoomTitle').textContent=(locked?'🔒 ':'🔊 ')+name;
+ await loadVoiceChannels();
+}
+
 document.getElementById('voiceMute').addEventListener('click',()=>{
  if(!voiceStream)return;const track=voiceStream.getAudioTracks()[0];if(!track)return;track.enabled=!track.enabled;
  document.getElementById('voiceMute').textContent=track.enabled?'🎙 Mikrofon aus':'🔇 Mikrofon an';const ownMic=document.querySelector('.voice-user.me .voice-mic');if(ownMic)ownMic.textContent=track.enabled?'🎙 Mikrofon aktiv':'🔇 Stummgeschaltet';
