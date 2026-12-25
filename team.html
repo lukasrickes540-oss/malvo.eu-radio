@@ -131,12 +131,24 @@ const voicePeers=new Map(),pendingCandidates=new Map();
 let voiceAudioContext=null,voiceMeters=new Map(),voiceMeterFrame=0;
 const teamHeaders=()=>({'Content-Type':'application/json','X-Team-CSRF':teamCsrf});
 const chatLog=document.getElementById('chatLog');
-function addChatMessage(m){
+function addChatMessage(m,viewerId,viewerRole){
  const wrap=make('article','chat-message'),who=make('b','',m.display_name||'Team'),body=make('p','',m.message||''),time=make('time','',m.created_at?new Date(m.created_at).toLocaleString('de-DE'):'');
- wrap.append(who,body,time);chatLog.append(wrap);chatLog.scrollTop=chatLog.scrollHeight;
+ wrap.append(who,body,time);
+ if(m.peer_id===viewerId||['Owner','Admin'].includes(viewerRole)){
+  const del=make('button','chat-delete','Löschen');del.type='button';del.title='Nachricht löschen';del.addEventListener('click',()=>deleteChatMessage(m.id));wrap.append(del);
+ }
+ chatLog.append(wrap);
 }
 async function loadChat(){
- try{const r=await fetch('/api/team/chat?after='+chatLastId,{cache:'no-store'});if(!r.ok)throw new Error('Chat ist gerade nicht erreichbar.');const d=await r.json();(d.messages||[]).forEach(m=>{chatLastId=Math.max(chatLastId,Number(m.id)||0);addChatMessage(m)})}
+ try{
+  const r=await fetch('/api/team/chat?all=1',{cache:'no-store'});if(!r.ok)throw new Error('Chat ist gerade nicht erreichbar.');
+  const d=await r.json();chatLastId=Math.max(0,...(d.messages||[]).map(m=>Number(m.id)||0));
+  chatLog.replaceChildren();(d.messages||[]).forEach(m=>addChatMessage(m,d.peer_id,d.role));chatLog.scrollTop=chatLog.scrollHeight;
+ }catch(e){document.getElementById('chatError').textContent=e.message}
+}
+async function deleteChatMessage(id){
+ if(!confirm('Möchtest du diese Nachricht wirklich löschen?'))return;
+ try{const r=await fetch('/api/team/chat/'+id,{method:'DELETE',headers:teamHeaders()}),d=await r.json();if(!r.ok)throw new Error(d.error||'Nachricht konnte nicht gelöscht werden.');await loadChat()}
  catch(e){document.getElementById('chatError').textContent=e.message}
 }
 async function sendChat(e){
