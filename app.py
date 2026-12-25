@@ -653,7 +653,7 @@ table tr:hover td{background:#13213a}
 <button class="primary" onclick="createDJ()">DJ-Konto erstellen</button><div id="djMessage" class="panel hidden"></div></div>
 <div class="panel"><h3>Alle DJs</h3><div id="djList">Lade DJs …</div></div></div>
 <div id="schedule" class="page hidden"><div class="panel"><h2>📅 Sendeplan verwalten</h2><label>DJ</label><select id="scheduleDj"></select><label>Sendung</label><input id="scheduleTitle" maxlength="180" placeholder="z. B. MALVO Nightmix"><label>Beginn</label><input id="scheduleStart" type="datetime-local"><label>Ende</label><input id="scheduleEnd" type="datetime-local"><label>Beschreibung</label><textarea id="scheduleDescription" maxlength="2000"></textarea><button class="primary" onclick="createSchedule()">Sendetermin eintragen</button></div><div class="panel"><h3>Geplante Sendungen</h3><div id="scheduleList">Lade Sendeplan …</div></div></div>
-<div id="radio" class="page hidden"><div class="panel"><h2>Radio-Verwaltung</h2><label>Sendername</label><input id="radioName"><label>Stream-URL</label><input id="streamUrl"><label>Beschreibung</label><input id="radioDesc"><button class="primary" onclick="saveRadio()">Speichern</button><p class="muted" id="radioStatus"></p></div></div>
+<div id="radio" class="page hidden"><div class="panel"><h2>Radio-Verwaltung</h2><div class="panel"><h2>▶️ Laut.fm-Player</h2><p class="muted">Radio-Stream direkt im Admin-Bereich hören.</p><audio id="adminLautAudio" preload="none" src="https://stream.laut.fm/vexorahost"></audio><button class="primary" id="adminLautButton" onclick="toggleAdminLautPlayer()">▶ Abspielen</button><span class="muted" id="adminLautState">Bereit</span></div><label>Sendername</label><input id="radioName"><label>Stream-URL</label><input id="streamUrl"><label>Beschreibung</label><input id="radioDesc"><button class="primary" onclick="saveRadio()">Speichern</button><p class="muted" id="radioStatus"></p></div></div>
 <div id="wishes" class="page hidden">
 <div class="panel"><h2>🎵 Hörerwünsche</h2><p class="muted">Alle eingegangenen Wünsche ansehen, als erledigt markieren oder löschen.</p><div id="wishList">Lade Wünsche …</div></div>
 </div>
@@ -708,6 +708,7 @@ async function tickets(){
   '<button onclick="updateTicket('+t.id+')">Speichern</button> <button class="danger" onclick="deleteTicket('+t.id+')">Ticket löschen</button></div>';
  }).join('')||'Keine offenen Support-Tickets.';
 }
+async function toggleAdminLautPlayer(){const audio=document.getElementById('adminLautAudio'),button=document.getElementById('adminLautButton'),state=document.getElementById('adminLautState');if(!audio||!button)return;if(audio.paused){button.disabled=true;state.textContent='Verbinde …';try{await audio.play();button.textContent='Ⅱ Pausieren';state.textContent='Stream läuft'}catch(e){state.textContent='Stream konnte nicht gestartet werden';note('Laut.fm-Stream konnte nicht gestartet werden.')}finally{button.disabled=false}}else{audio.pause();button.textContent='▶ Abspielen';state.textContent='Pausiert'}}
 async function applications(){
  let gate=await api('/api/admin/applications/settings');
  window.djApplicationsEnabled=gate.enabled;
@@ -2724,6 +2725,28 @@ def admin_update_application_settings():
         return jsonify(error="Ungültige Einstellung."), 400
     setting_set("site_settings", "dj_applications_enabled", "true" if enabled else "false")
     audit(current_user(), "dj_applications_gate_updated", "DJ-Bewerbungen " + ("geöffnet" if enabled else "geschlossen"))
+    return jsonify(ok=True, enabled=enabled)
+
+
+@app.get("/api/team/applications/settings")
+@team_session_required
+def team_application_settings():
+    return jsonify(enabled=setting_get("site_settings", "dj_applications_enabled", "true") == "true",
+                   can_manage=session.get("team_role") in ("Owner", "Admin"))
+
+
+@app.post("/api/team/applications/settings")
+@team_session_required
+@team_csrf_required
+def team_update_application_settings():
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Nur Owner und Admin dürfen DJ-Bewerbungen öffnen oder schließen."), 403
+    enabled = json_body().get("enabled")
+    if not isinstance(enabled, bool):
+        return jsonify(error="Ungültige Einstellung."), 400
+    setting_set("site_settings", "dj_applications_enabled", "true" if enabled else "false")
+    audit(session.get("team_access_label", "Team"), "dj_applications_gate_updated",
+          "DJ-Bewerbungen " + ("geöffnet" if enabled else "geschlossen"))
     return jsonify(ok=True, enabled=enabled)
 
 
