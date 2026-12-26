@@ -18,8 +18,6 @@ from urllib.parse import urlsplit, unquote
 from zipfile import ZipFile, ZIP_DEFLATED
 
 import pymysql
-import pyotp
-import qrcode
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
 from dotenv import load_dotenv
@@ -39,10 +37,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "2e00158e54fd5a5b7e0b85fbce42cd5836395616e0f769897814e073d11cb887").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -159,8 +157,6 @@ def init_db():
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             """)
             ensure_column(cur, "moderators", "role", "VARCHAR(20) NOT NULL DEFAULT 'moderator'")
-            ensure_column(cur, "moderators", "two_factor_secret", "VARCHAR(64) NULL")
-            ensure_column(cur, "moderators", "two_factor_enabled", "TINYINT(1) NOT NULL DEFAULT 0")
 
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS radio_settings (
@@ -650,7 +646,6 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <form onsubmit="event.preventDefault();login()">
 <label for="username">Benutzername</label><input id="username" name="username" autocomplete="username" placeholder="Dein Benutzername" required>
 <label for="password">Passwort</label><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Dein Passwort" required>
-<label for="totpCode">Authenticator-Code (nur wenn 2FA aktiviert ist)</label><input id="totpCode" name="totpCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6-stelliger Code">
 <button class="primary admin-login-submit" type="submit">🔐 Sicher anmelden</button>
 </form>
 <div class="admin-login-foot">MALVO.EU RADIO · Geschützter Admin-Bereich</div>
@@ -702,25 +697,6 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <label for="newAdminPassword">Neues Passwort (mindestens 14 Zeichen)</label><input id="newAdminPassword" type="password" autocomplete="new-password">
 <button class="primary" onclick="changeAdminPassword()">Passwort sicher ändern</button>
 </div>
-<div class="panel"><h3>🔐 Zwei-Faktor-Authentifizierung (2FA)</h3>
-<p class="muted">Schützt den Admin- und Moderator-Login zusätzlich mit einem zeitbasierten Code aus einer Authenticator-App.</p>
-<p id="twoFactorStatus">2FA-Status wird geladen …</p>
-<button class="primary" id="twoFactorSetupButton" onclick="setupTwoFactor()">2FA einrichten</button>
-<div id="twoFactorSetup" class="hidden">
-<h4>QR-Code mit deiner Authenticator-App scannen</h4>
-<div class="two-factor-qr-wrap"><img id="twoFactorQr" alt="Persönlicher 2FA-Einrichtungs-QR-Code" width="220" height="220"></div>
-<p class="muted">Öffne Google Authenticator, Microsoft Authenticator oder eine kompatible App und scanne den QR-Code. Teile ihn niemals.</p>
-<details><summary>Geheimen Schlüssel manuell eingeben</summary><label for="twoFactorSecret">Geheimer Einrichtungsschlüssel</label><input id="twoFactorSecret" readonly autocomplete="off"></details>
-<label for="twoFactorSetupCode">Code aus der Authenticator-App bestätigen</label>
-<input id="twoFactorSetupCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-stelliger Code">
-<button class="primary" onclick="enableTwoFactor()">2FA aktivieren</button>
-</div>
-<div id="twoFactorDisable" class="hidden">
-<label for="twoFactorDisablePassword">Aktuelles Passwort</label><input id="twoFactorDisablePassword" type="password" autocomplete="current-password">
-<label for="twoFactorDisableCode">Authenticator-Code</label><input id="twoFactorDisableCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-stelliger Code">
-<button class="danger" onclick="disableTwoFactor()">2FA deaktivieren</button>
-</div>
-</div>
 <div class="panel"><h3>Aktivitätsprotokoll</h3><div id="auditList"></div></div></div>
 <div id="backup" class="page hidden"><div class="panel"><h2>🗄️ Backup-Center</h2><p class="muted">Exportiert Radio-, DJ-, Bewerbungs-, Support- und Team-Daten. Profilbilder werden im JSON-Backup Base64-kodiert. Das Backup wird direkt heruntergeladen und nicht dauerhaft auf dem Server gespeichert.</p><button class="primary" onclick="backup()">⬇ Vollständiges Backup herunterladen</button><p id="backupStatus" class="muted"></p><small>Backups können vertrauliche Daten enthalten. Bitte sicher aufbewahren. Eine automatische Wiederherstellung ist derzeit nicht aktiviert.</small></div></div>
 </section></main>
@@ -729,7 +705,7 @@ let csrf='';
 async function api(url,opts={}){opts.headers={...(opts.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf};let r=await fetch(url,opts);let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Fehler '+r.status);return d}
 function note(t){let n=document.getElementById('notice');n.textContent=t;n.style.display='block';setTimeout(()=>n.style.display='none',5000)}
 async function token(){let r=await fetch('/api/auth/csrf');let d=await r.json();csrf=d.csrf_token}
-async function login(){try{await token();let d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value,totp_code:totpCode.value})});csrf=d.csrf_token;password.value='';totpCode.value='';showApp()}catch(e){note(e.message)}}
+async function login(){try{await token();let d=await api('/api/auth/login',{method:'POST',body:JSON.stringify({username:username.value,password:password.value,})});csrf=d.csrf_token;password.value='';showApp()}catch(e){note(e.message)}}
 async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
@@ -792,10 +768,6 @@ async function deleteTeamCode(id){if(!confirm('Diesen Team-Code endgültig lösc
 async function createKey(){try{let d=await api('/api/admin/api-keys',{method:'POST',body:JSON.stringify({label:apiLabel.value})});newToken.textContent='Diesen Schlüssel jetzt sicher kopieren – er wird nur einmal angezeigt: '+d.token;apiLabel.value='';await keys()}catch(e){note(e.message)}}
 async function revokeKey(id){try{await api('/api/admin/api-keys/'+id,{method:'DELETE'});await keys()}catch(e){note(e.message)}}
 async function changeAdminPassword(){try{await api('/api/auth/password',{method:'POST',body:JSON.stringify({old_password:oldAdminPassword.value,new_password:newAdminPassword.value})});oldAdminPassword.value='';newAdminPassword.value='';note('Admin-Passwort wurde geändert.');await audit()}catch(e){note(e.message)}}
-async function securityStatus(){try{const d=await api('/api/auth/2fa/status');twoFactorStatus.textContent=d.enabled?'2FA ist aktiviert. Beim Login wird ein Authenticator-Code verlangt.':'2FA ist noch nicht aktiviert.';twoFactorSetupButton.classList.toggle('hidden',d.enabled);twoFactorDisable.classList.toggle('hidden',!d.enabled);if(d.enabled)twoFactorSetup.classList.add('hidden')}catch(e){twoFactorStatus.textContent=e.message}}
-async function setupTwoFactor(){try{const d=await api('/api/auth/2fa/setup',{method:'POST',body:'{}'});twoFactorSecret.value=d.secret;document.getElementById('twoFactorQr').src=d.qr_data_url;twoFactorSetup.classList.remove('hidden');twoFactorSetupCode.value='';note('QR-Code erstellt. Jetzt mit deiner Authenticator-App scannen.')}catch(e){note(e.message)}}
-async function enableTwoFactor(){try{const d=await api('/api/auth/2fa/enable',{method:'POST',body:JSON.stringify({code:twoFactorSetupCode.value})});csrf=d.csrf_token;twoFactorSetupCode.value='';await securityStatus();note('2FA wurde aktiviert. Bewahre deinen Einrichtungsschlüssel sicher auf.')}catch(e){note(e.message)}}
-async function disableTwoFactor(){try{await api('/api/auth/2fa/disable',{method:'POST',body:JSON.stringify({password:twoFactorDisablePassword.value,code:twoFactorDisableCode.value})});twoFactorDisablePassword.value='';twoFactorDisableCode.value='';await securityStatus();note('2FA wurde deaktiviert.')}catch(e){note(e.message)}}
 async function audit(){let d=await api('/api/admin/audit');auditList.innerHTML=d.logs.map(x=>`<p>${esc(x.created_at)} · <b>${esc(x.actor)}</b> · ${esc(x.action)} · ${esc(x.details||'')} · IP: ${esc(x.ip_address||'unbekannt')}</p>`).join('')||'Keine Einträge'}
 async function backup(){try{backupStatus.textContent='Backup wird erstellt …';let r=await fetch('/api/admin/backup');if(!r.ok){let d=await r.json().catch(()=>({}));throw Error(d.error||'Backup fehlgeschlagen')}let b=await r.blob(),a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download='malvo-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);backupStatus.textContent='Backup erfolgreich heruntergeladen ('+Math.round(b.size/1024)+' KB).';await audit()}catch(e){backupStatus.textContent='';note(e.message)}}
 (async()=>{try{await token();let d=await api('/api/auth/me');if(d.authenticated&&d.is_admin)showApp();else if(d.authenticated)note('Dieses Konto hat keinen Admin-Zugriff.')}catch(e){note(e.message)}})();
@@ -1360,13 +1332,12 @@ def login():
     data = json_body()
     username = str(data.get("username", "")).strip()[:80]
     password = data.get("password", "")
-    totp_code = str(data.get("totp_code", "")).strip().replace(" ", "")
     if not username or not isinstance(password, str) or not password or len(password) > 1024:
         audit(username or "unknown", "login_failed", "Ungültige Zugangsdaten")
         return jsonify(error="Benutzername oder Passwort falsch."), 401
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT password_hash,two_factor_secret,two_factor_enabled FROM moderators WHERE username=%s", (username,))
+            cur.execute("SELECT password_hash FROM moderators WHERE username=%s", (username,))
             row = cur.fetchone()
     if not row:
         audit(username, "login_failed", "Ungültige Zugangsdaten")
@@ -1376,101 +1347,12 @@ def login():
     except (VerifyMismatchError, VerificationError):
         audit(username, "login_failed", "Ungültige Zugangsdaten")
         return jsonify(error="Benutzername oder Passwort falsch."), 401
-    if row.get("two_factor_enabled"):
-        secret = row.get("two_factor_secret") or ""
-        if not secret or not re.fullmatch(r"[0-9]{6}", totp_code) or not pyotp.TOTP(secret).verify(totp_code, valid_window=1):
-            audit(username, "login_failed", "2FA-Code ungültig oder nicht angegeben")
-            return jsonify(error="Authenticator-Code falsch oder fehlt."), 401
     session.clear()
     session["moderator"] = username
     session["csrf_token"] = secrets.token_urlsafe(32)
     session.permanent = True
     audit(username, "login", "Anmeldung erfolgreich")
     return jsonify(ok=True, username=username, is_admin=(username == ADMIN_USERNAME), csrf_token=session["csrf_token"])
-
-
-@app.get("/api/auth/2fa/status")
-@moderator_required
-def two_factor_status():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT two_factor_enabled FROM moderators WHERE username=%s", (current_user(),))
-            row = cur.fetchone()
-    return jsonify(enabled=bool(row and row.get("two_factor_enabled")))
-
-
-@app.post("/api/auth/2fa/setup")
-@moderator_required
-@csrf_required
-@limiter.limit("3 per hour")
-def two_factor_setup():
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT two_factor_enabled FROM moderators WHERE username=%s", (current_user(),))
-            row = cur.fetchone()
-    if not row:
-        return jsonify(error="Benutzerkonto nicht gefunden."), 404
-    if row.get("two_factor_enabled"):
-        return jsonify(error="2FA ist bereits aktiviert."), 409
-    secret = pyotp.random_base32()
-    session["pending_2fa_secret"] = secret
-    uri = pyotp.TOTP(secret).provisioning_uri(name=current_user(), issuer_name="MALVO.EU RADIO")
-    image = qrcode.make(uri)
-    output = io.BytesIO()
-    image.save(output, format="PNG")
-    qr_data_url = "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")
-    return jsonify(secret=secret, provisioning_uri=uri, qr_data_url=qr_data_url)
-
-
-@app.post("/api/auth/2fa/enable")
-@moderator_required
-@csrf_required
-@limiter.limit("5 per hour")
-def two_factor_enable():
-    secret = session.get("pending_2fa_secret", "")
-    code = str(json_body().get("code", "")).strip().replace(" ", "")
-    if not secret or not re.fullmatch(r"[0-9]{6}", code) or not pyotp.TOTP(secret).verify(code, valid_window=1):
-        return jsonify(error="Der Code ist ungültig. Bitte erneut versuchen."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("UPDATE moderators SET two_factor_secret=%s,two_factor_enabled=1 WHERE username=%s",
-                        (secret, current_user()))
-            if not cur.rowcount:
-                return jsonify(error="Benutzerkonto nicht gefunden."), 404
-    session.pop("pending_2fa_secret", None)
-    session["csrf_token"] = secrets.token_urlsafe(32)
-    audit(current_user(), "two_factor_enabled", "2FA aktiviert")
-    return jsonify(ok=True, csrf_token=session["csrf_token"])
-
-
-@app.post("/api/auth/2fa/disable")
-@moderator_required
-@csrf_required
-@limiter.limit("3 per hour")
-def two_factor_disable():
-    data = json_body()
-    password = data.get("password", "")
-    code = str(data.get("code", "")).strip().replace(" ", "")
-    if not isinstance(password, str) or not re.fullmatch(r"[0-9]{6}", code):
-        return jsonify(error="Bitte Passwort und gültigen Authenticator-Code eingeben."), 400
-    with db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT password_hash,two_factor_secret,two_factor_enabled FROM moderators WHERE username=%s",
-                        (current_user(),))
-            row = cur.fetchone()
-            if not row or not row.get("two_factor_enabled"):
-                return jsonify(error="2FA ist nicht aktiviert."), 409
-            try:
-                password_hasher.verify(row["password_hash"], password)
-            except (VerifyMismatchError, VerificationError):
-                return jsonify(error="Das Passwort ist falsch."), 400
-            secret = row.get("two_factor_secret") or ""
-            if not secret or not pyotp.TOTP(secret).verify(code, valid_window=1):
-                return jsonify(error="Der Authenticator-Code ist falsch."), 400
-            cur.execute("UPDATE moderators SET two_factor_secret=NULL,two_factor_enabled=0 WHERE username=%s",
-                        (current_user(),))
-    audit(current_user(), "two_factor_disabled", "2FA deaktiviert")
-    return jsonify(ok=True)
 
 
 @app.post("/api/auth/logout")
