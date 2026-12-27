@@ -667,6 +667,7 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <div class="panel">✦ DJ-Bewerbungen<div class="stat" id="sApplications">–</div></div>
 <div class="panel">◉ Team online<div class="stat" id="sOnlineTeam">–</div></div>
 <div class="panel">● DJs gerade LIVE<div class="stat" id="sLiveShows">–</div></div>
+<div class="panel">🎧 Radio-Hörer<div class="stat" id="sListeners">–</div><small>laut.fm · aktuell</small></div>
 </div>
 <p class="muted" id="statsUpdated">Statistiken werden geladen …</p>
 <div class="panel"><h3>⚡ Schnellzugriff</h3><div class="dash-actions"><button onclick="document.querySelector('[data-tab=\'radio\']').click()">📻 Radio-Einstellungen</button><button onclick="document.querySelector('[data-tab=\'wishes\']').click()">♫ Musikwünsche</button><button onclick="document.querySelector('[data-tab=\'tickets\']').click()">▣ Support-Tickets</button><button onclick="document.querySelector('[data-tab=\'applications\']').click()">✦ DJ-Bewerbungen</button><button onclick="document.querySelector('[data-tab=\'website\']').click()">⌘ Website</button><button onclick="document.querySelector('[data-tab=\'backup\']').click()">⬇ Backup erstellen</button></div></div>
@@ -710,7 +711,7 @@ async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
 async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),schedule(),wishes(),tickets(),applications(),website(),keys(),teamCodes(),audit(),securityStatus()]);if(!window.malvoStatsTimer)window.malvoStatsTimer=setInterval(()=>stats().catch(()=>{}),30000)}
-async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;sApplications.textContent=d.pending_applications;sOnlineTeam.textContent=d.online_team;sLiveShows.textContent=d.live_shows;statsUpdated.textContent='Zuletzt aktualisiert: '+new Date(d.refreshed_at||Date.now()).toLocaleString('de-DE')+' · Aktualisierung alle 30 Sekunden';activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
+async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;sApplications.textContent=d.pending_applications;sOnlineTeam.textContent=d.online_team;sLiveShows.textContent=d.live_shows;sListeners.textContent=d.listeners_available?d.listeners:'–';statsUpdated.textContent='Zuletzt aktualisiert: '+new Date(d.refreshed_at||Date.now()).toLocaleString('de-DE')+' · Aktualisierung alle 30 Sekunden';activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
 async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.created_at||''}</td><td>${u.protected?'Geschütztes Hauptkonto':'<button class="danger" onclick=\'delUser('+JSON.stringify(u.username)+')\'>Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
@@ -843,6 +844,53 @@ def maintenance_gate():
 @app.get("/")
 def index():
     return send_from_directory(BASE_DIR, "index.html")
+
+
+# Öffentliche laut.fm-Hörerzahl mit kurzem Cache, damit Admin und DJ dieselbe Quelle nutzen.
+_lautfm_listener_cache = {"value": None, "checked_at": None}
+
+def fetch_lautfm_listener_count():
+    now = datetime.now(timezone.utc)
+    checked = _lautfm_listener_cache.get("checked_at")
+    if checked and (now - checked).total_seconds() < 15:
+        return _lautfm_listener_cache.get("value"), checked.isoformat()
+    try:
+        req = urllib.request.Request(
+            "https://api.laut.fm/station/vexorahost/listeners",
+            headers={"User-Agent": "MALVO.EU-RADIO/1.0", "Accept": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=5) as response:
+            raw = response.read(4096).decode("utf-8").strip()
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            payload = raw
+        if isinstance(payload, dict):
+            payload = payload.get("listeners", payload.get("count"))
+        if isinstance(payload, str):
+            payload = payload.strip().strip('"')
+        count = int(payload)
+        if count < 0:
+            raise ValueError("Ungültige Hörerzahl")
+        _lautfm_listener_cache["value"] = count
+        _lautfm_listener_cache["checked_at"] = now
+        return count, now.isoformat()
+    except Exception:
+        app.logger.warning("laut.fm-Hörerzahl momentan nicht abrufbar.")
+        return _lautfm_listener_cache.get("value"), (
+            checked.isoformat() if checked else None
+        )
+
+
+@app.get("/api/site/listeners")
+def site_listener_count():
+    count, updated_at = fetch_lautfm_listener_count()
+    return jsonify(
+        listeners=count,
+        available=count is not None,
+        updated_at=updated_at,
+        source="laut.fm"
+    )
 
 
 @app.get("/impressum")
@@ -1973,6 +2021,7 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
         <div class="info-item"><small>Musikrichtung</small><strong id="style">–</strong></div>
         <div class="info-item"><small>Sendetag</small><strong id="day">–</strong></div>
         <div class="info-item"><small>Sendezeit</small><strong id="time">–</strong></div>
+        <div class="info-item"><small>🎧 Live-Hörer</small><strong id="djListenerCount">–</strong><small id="djListenerUpdated">laut.fm · wird geladen</small></div>
       </div>
       <div id="email"></div>
     </div>
@@ -2092,9 +2141,12 @@ function show(d){
   loadDJSchedule();
   loadDJLiveStatus();
   loadDJWishbox();
+  loadDJListenerCount();
+  if(!window.djListenerTimer)window.djListenerTimer=setInterval(loadDJListenerCount,30000);
 }
 async function saveDJProfile(){try{const display_name=$('djDisplayNameInput').value.trim();if(display_name.length<2||display_name.length>120)throw Error('Dein DJ-Name muss 2 bis 120 Zeichen haben.');await api('/api/dj/profile',{method:'POST',body:JSON.stringify({display_name,bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';$('djName').textContent=display_name;$('welcome').textContent='Willkommen, '+display_name+'!';msg('DJ-Name und Profil gespeichert.')}catch(e){msg(e.message)}}
 async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
+async function loadDJListenerCount(){try{const r=await fetch('/api/site/listeners',{cache:'no-store'});const d=await r.json();if(!r.ok||!d.available)throw new Error('Hörerzahl nicht verfügbar');$('djListenerCount').textContent=Number(d.listeners).toLocaleString('de-DE');$('djListenerUpdated').textContent='laut.fm · aktuell';}catch(e){$('djListenerCount').textContent='–';$('djListenerUpdated').textContent='Zahl momentan nicht verfügbar';}}
 async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
 async function loadDJWishbox(){try{const d=await api('/api/dj/wishlist');$('djWishState').textContent=d.enabled?'Die Wunschbox ist geöffnet. Besucher können Wünsche senden.':'Die Wunschbox ist geschlossen. Besucher können keine Wünsche senden.';$('djWishToggle').textContent=d.enabled?'🔴 Wunschbox ausschalten':'🟢 Wunschbox einschalten';}catch(e){$('djWishState').textContent=e.message;$('djWishToggle').disabled=true}}
 async function toggleDJWishbox(){const b=$('djWishToggle');b.disabled=true;try{const current=await api('/api/dj/wishlist');const d=await api('/api/dj/wishlist',{method:'POST',body:JSON.stringify({enabled:!current.enabled})});await loadDJWishbox();msg(d.enabled?'Wunschbox wurde geöffnet.':'Wunschbox wurde geschlossen.')}catch(e){msg(e.message)}finally{b.disabled=false}}
@@ -3218,11 +3270,12 @@ def admin_stats():
             live_shows = cur.fetchone()["n"]
             cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 8")
             recent = cur.fetchall()
+    listener_count, _listener_checked_at = fetch_lautfm_listener_count()
     for row in recent:
         row["created_at"] = now_iso(row["created_at"])
     return jsonify(users=users, active_djs=active_djs, new_wishes=new_wishes,
                    open_tickets=tickets, pending_applications=applications,
-                   online_team=online_team, live_shows=live_shows, recent=recent,
+                   online_team=online_team, live_shows=live_shows, listeners=listener_count, listeners_available=listener_count is not None, recent=recent,
                    refreshed_at=datetime.now(timezone.utc).isoformat())
 
 
