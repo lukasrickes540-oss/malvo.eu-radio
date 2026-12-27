@@ -319,6 +319,44 @@ def init_db():
             ensure_column(cur, "team_access_codes", "issued_to", "VARCHAR(120) NOT NULL DEFAULT ''")
             ensure_column(cur, "team_access_codes", "role", "VARCHAR(40) NOT NULL DEFAULT 'Teammitglied'")
             cur.execute("""CREATE TABLE IF NOT EXISTS team_online_peers (peer_id VARCHAR(64) PRIMARY KEY, display_name VARCHAR(120) NOT NULL, role VARCHAR(40) NOT NULL DEFAULT 'Teammitglied', last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_team_online_seen (last_seen)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+
+            ensure_column(cur, "team_chat_messages", "is_pinned", "TINYINT(1) NOT NULL DEFAULT 0")
+            ensure_column(cur, "team_chat_messages", "recipient_peer", "VARCHAR(64) NULL")
+            cur.execute("""CREATE TABLE IF NOT EXISTS team_chat_reactions (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY, message_id BIGINT NOT NULL,
+                peer_id VARCHAR(64) NOT NULL, reaction VARCHAR(16) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_team_reaction (message_id,peer_id,reaction),
+                INDEX idx_team_reaction_message (message_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+            cur.execute("""CREATE TABLE IF NOT EXISTS team_shifts (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY, title VARCHAR(180) NOT NULL,
+                assigned_to VARCHAR(120) NOT NULL, starts_at DATETIME NOT NULL,
+                ends_at DATETIME NOT NULL, notes VARCHAR(1000) NULL,
+                created_by VARCHAR(120) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_team_shift_start (starts_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+            cur.execute("""CREATE TABLE IF NOT EXISTS team_polls (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY, question VARCHAR(240) NOT NULL,
+                options_json TEXT NOT NULL, created_by VARCHAR(120) NOT NULL,
+                closes_at DATETIME NULL, active TINYINT(1) NOT NULL DEFAULT 1,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_team_poll_active (active)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+            cur.execute("""CREATE TABLE IF NOT EXISTS team_poll_votes (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY, poll_id BIGINT NOT NULL,
+                peer_id VARCHAR(64) NOT NULL, option_index INT NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_team_poll_vote (poll_id,peer_id),
+                INDEX idx_team_poll_votes (poll_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+            cur.execute("""CREATE TABLE IF NOT EXISTS team_warnings (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY, member_label VARCHAR(120) NOT NULL,
+                reason VARCHAR(1000) NOT NULL, issued_by VARCHAR(120) NOT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_team_warning_created (created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
             # Codes aus Env übernehmen (nur wenn noch keine existieren)
             cur.execute("SELECT COUNT(*) AS n FROM team_access_codes")
             if cur.fetchone()["n"] == 0 and TEAM_ACCESS_CODES_RAW:
@@ -1248,6 +1286,221 @@ def team_voice_leave():
             cur.execute("DELETE FROM team_voice_peers WHERE peer_id=%s", (peer_id,))
             cur.execute("DELETE FROM team_voice_signals WHERE to_peer=%s OR from_peer=%s", (peer_id, peer_id))
     return jsonify(ok=True)
+
+
+
+@app.get("/api/team/dashboard")
+@team_session_required
+def team_dashboard():
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS n FROM team_online_peers WHERE last_seen >= NOW() - INTERVAL 45 SECOND")
+            online = cur.fetchone()["n"]
+            cur.execute("""SELECT s.title,d.display_name AS dj_name,s.started_at
+                           FROM radio_live_status s LEFT JOIN dj_accounts d ON d.id=s.dj_id
+                           WHERE s.id=1 AND s.is_live=1 LIMIT 1""")
+            live = cur.fetchone()
+            cur.execute("SELECT COUNT(*) AS n FROM radio_wishes WHERE status='new'")
+            wishes = cur.fetchone()["n"]
+            cur.execute("""SELECT id,title,assigned_to,starts_at,ends_at,notes
+                           FROM team_shifts WHERE ends_at >= NOW()
+                           ORDER BY starts_at ASC LIMIT 8""")
+            shifts = cur.fetchall()
+            cur.execute("""SELECT id,question,options_json,created_by,closes_at,created_at
+                           FROM team_polls WHERE active=1 ORDER BY id DESC LIMIT 10""")
+            polls = cur.fetchall()
+    for item in shifts:
+        item["starts_at"] = now_iso(item["starts_at"]); item["ends_at"] = now_iso(item["ends_at"])
+    for item in polls:
+        item["options"] = json.loads(item.pop("options_json") or "[]")
+        item["created_at"] = now_iso(item["created_at"])
+        item["closes_at"] = now_iso(item["closes_at"]) if item["closes_at"] else None
+    listeners, _ = fetch_lautfm_listener_count()
+    return jsonify(online=online, live=live, wishes=wishes, listeners=listeners,
+                   listeners_available=listeners is not None, shifts=shifts, polls=polls,
+                   role=session.get("team_role", "Teammitglied"))
+
+
+@app.post("/api/team/shifts")
+@team_session_required
+@team_csrf_required
+@limiter.limit("15 per hour")
+def team_shift_create():
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Nur Owner und Admin dürfen Dienste eintragen."), 403
+    data = json_body()
+    title = str(data.get("title", "")).strip()[:180]
+    assigned = str(data.get("assigned_to", "")).strip()[:120]
+    notes = str(data.get("notes", "")).strip()[:1000]
+    try:
+        starts = datetime.fromisoformat(str(data.get("starts_at", "")).replace("Z", "+00:00")).replace(tzinfo=None)
+        ends = datetime.fromisoformat(str(data.get("ends_at", "")).replace("Z", "+00:00")).replace(tzinfo=None)
+    except (TypeError, ValueError):
+        return jsonify(error="Bitte gültige Start- und Endzeiten angeben."), 400
+    if len(title) < 2 or len(assigned) < 2 or ends <= starts or (ends-starts).total_seconds() > 86400:
+        return jsonify(error="Bitte Titel, Person und einen gültigen Zeitraum (max. 24 Stunden) angeben."), 400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""INSERT INTO team_shifts (title,assigned_to,starts_at,ends_at,notes,created_by)
+                           VALUES (%s,%s,%s,%s,%s,%s)""",
+                        (title,assigned,starts,ends,notes,session.get("team_access_label","Team")))
+            shift_id = cur.lastrowid
+    audit(session.get("team_access_label","Team"), "team_shift_created", f"Dienst #{shift_id}: {title}")
+    return jsonify(ok=True,id=shift_id), 201
+
+
+@app.delete("/api/team/shifts/<int:shift_id>")
+@team_session_required
+@team_csrf_required
+def team_shift_delete(shift_id):
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Nur Owner und Admin dürfen Dienste löschen."), 403
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM team_shifts WHERE id=%s", (shift_id,))
+            changed = cur.rowcount
+    if not changed: return jsonify(error="Dienst nicht gefunden."), 404
+    audit(session.get("team_access_label","Team"), "team_shift_deleted", f"Dienst #{shift_id}")
+    return jsonify(ok=True)
+
+
+@app.post("/api/team/chat/<int:message_id>/pin")
+@team_session_required
+@team_csrf_required
+def team_chat_pin(message_id):
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Nur Owner und Admin dürfen Nachrichten anheften."), 403
+    pinned = bool(json_body().get("pinned"))
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE team_chat_messages SET is_pinned=%s WHERE id=%s", (1 if pinned else 0,message_id))
+            changed = cur.rowcount
+    if not changed: return jsonify(error="Nachricht nicht gefunden."), 404
+    audit(session.get("team_access_label","Team"), "team_chat_pin", f"Nachricht #{message_id}: {pinned}")
+    return jsonify(ok=True,pinned=pinned)
+
+
+@app.post("/api/team/chat/<int:message_id>/react")
+@team_session_required
+@team_csrf_required
+@limiter.limit("60 per minute")
+def team_chat_react(message_id):
+    reaction = str(json_body().get("reaction","")).strip()
+    if reaction not in ("👍","❤️","😂","🎧","🔥"): return jsonify(error="Reaktion nicht erlaubt."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM team_chat_messages WHERE id=%s",(message_id,))
+            if not cur.fetchone(): return jsonify(error="Nachricht nicht gefunden."),404
+            cur.execute("SELECT id FROM team_chat_reactions WHERE message_id=%s AND peer_id=%s AND reaction=%s",
+                        (message_id,session["team_peer_id"],reaction))
+            existing=cur.fetchone()
+            if existing: cur.execute("DELETE FROM team_chat_reactions WHERE id=%s",(existing["id"],))
+            else: cur.execute("INSERT INTO team_chat_reactions (message_id,peer_id,reaction) VALUES (%s,%s,%s)",
+                              (message_id,session["team_peer_id"],reaction))
+    return jsonify(ok=True)
+
+
+@app.post("/api/team/polls")
+@team_session_required
+@team_csrf_required
+@limiter.limit("10 per hour")
+def team_poll_create():
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Nur Owner und Admin dürfen Umfragen erstellen."),403
+    data=json_body(); question=str(data.get("question","")).strip()[:240]
+    options=data.get("options")
+    if not isinstance(options,list): options=[]
+    options=[str(x).strip()[:100] for x in options if str(x).strip()][:8]
+    if len(question)<5 or len(options)<2 or len(set(options))!=len(options):
+        return jsonify(error="Bitte eine Frage und mindestens zwei unterschiedliche Antwortmöglichkeiten angeben."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO team_polls (question,options_json,created_by) VALUES (%s,%s,%s)",
+                        (question,json.dumps(options,ensure_ascii=False),session.get("team_access_label","Team")))
+            poll_id=cur.lastrowid
+    audit(session.get("team_access_label","Team"),"team_poll_created",f"Umfrage #{poll_id}")
+    return jsonify(ok=True,id=poll_id),201
+
+
+@app.post("/api/team/polls/<int:poll_id>/vote")
+@team_session_required
+@team_csrf_required
+@limiter.limit("30 per minute")
+def team_poll_vote(poll_id):
+    try: option=int(json_body().get("option_index"))
+    except (TypeError,ValueError): return jsonify(error="Ungültige Auswahl."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT options_json,active,closes_at FROM team_polls WHERE id=%s",(poll_id,))
+            poll=cur.fetchone()
+            if not poll or not poll["active"]: return jsonify(error="Diese Umfrage ist geschlossen."),404
+            options=json.loads(poll["options_json"] or "[]")
+            if option<0 or option>=len(options): return jsonify(error="Ungültige Antwort."),400
+            cur.execute("""INSERT INTO team_poll_votes (poll_id,peer_id,option_index)
+                           VALUES (%s,%s,%s) ON DUPLICATE KEY UPDATE option_index=VALUES(option_index),created_at=NOW()""",
+                        (poll_id,session["team_peer_id"],option))
+    return jsonify(ok=True)
+
+
+@app.get("/api/team/polls/<int:poll_id>/results")
+@team_session_required
+def team_poll_results(poll_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT options_json,active FROM team_polls WHERE id=%s",(poll_id,))
+            poll=cur.fetchone()
+            if not poll: return jsonify(error="Umfrage nicht gefunden."),404
+            options=json.loads(poll["options_json"] or "[]")
+            cur.execute("SELECT option_index,COUNT(*) AS votes FROM team_poll_votes WHERE poll_id=%s GROUP BY option_index",(poll_id,))
+            counts={int(x["option_index"]):int(x["votes"]) for x in cur.fetchall()}
+            cur.execute("SELECT option_index FROM team_poll_votes WHERE poll_id=%s AND peer_id=%s",(poll_id,session["team_peer_id"]))
+            own=cur.fetchone()
+    return jsonify(question_options=options,counts=[counts.get(i,0) for i in range(len(options))],
+                   own_vote=int(own["option_index"]) if own else None,active=bool(poll["active"]))
+
+
+@app.post("/api/team/warnings")
+@team_session_required
+@team_csrf_required
+@limiter.limit("10 per hour")
+def team_warning_create():
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Nur Owner und Admin dürfen Verwarnungen dokumentieren."),403
+    data=json_body(); member=str(data.get("member_label","")).strip()[:120]; reason=str(data.get("reason","")).strip()[:1000]
+    if len(member)<2 or len(reason)<5: return jsonify(error="Bitte Teammitglied und Grund angeben."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO team_warnings (member_label,reason,issued_by) VALUES (%s,%s,%s)",
+                        (member,reason,session.get("team_access_label","Team")))
+            warning_id=cur.lastrowid
+    audit(session.get("team_access_label","Team"),"team_warning_created",f"Verwarnung #{warning_id} für {member}")
+    return jsonify(ok=True,id=warning_id),201
+
+
+@app.get("/api/team/warnings")
+@team_session_required
+def team_warning_list():
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Keine Berechtigung."),403
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,member_label,reason,issued_by,created_at FROM team_warnings ORDER BY id DESC LIMIT 100")
+            rows=cur.fetchall()
+    for row in rows: row["created_at"]=now_iso(row["created_at"])
+    return jsonify(warnings=rows)
+
+
+@app.get("/api/team/activity")
+@team_session_required
+def team_activity():
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Nur Owner und Admin dürfen das Aktivitätsprotokoll sehen."),403
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT actor,action,details,created_at FROM audit_logs ORDER BY id DESC LIMIT 50")
+            rows=cur.fetchall()
+    for row in rows: row["created_at"]=now_iso(row["created_at"])
+    return jsonify(logs=rows)
 
 
 @app.get("/api/team/members")
