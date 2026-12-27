@@ -37,10 +37,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "a651410f8830b6763bea9e2f33c2e34d73423f267fe28f23d554e0d88b4eb6fd").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
@@ -2156,10 +2156,11 @@ async function saveDJProfile(){try{const display_name=$('djDisplayNameInput').va
 async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
 async function loadDJListenerCount(){try{const r=await fetch('/api/site/listeners',{cache:'no-store'});const d=await r.json();if(!r.ok||!d.available)throw new Error('Hörerzahl nicht verfügbar');$('djListenerCount').textContent=Number(d.listeners).toLocaleString('de-DE');$('djListenerUpdated').textContent='laut.fm · aktuell';}catch(e){$('djListenerCount').textContent='–';$('djListenerUpdated').textContent='Zahl momentan nicht verfügbar';}}
 async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
-async function loadDJWishes(){try{const d=await api('/api/dj/wishes');const wishes=d.wishes||[];const pending=wishes.filter(w=>w.status==='new').length;const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djWishCount').textContent=pending+' neue Wünsche · '+wishes.length+' insgesamt';$('djWishList').innerHTML=wishes.length?wishes.map(w=>'<article class="sched-item"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>'+safe(w.song_title)+'</b><span class="dj-live-badge '+(w.status==='new'?'is-live':'')+'">'+(w.status==='new'?'NEU':'ERLEDIGT')+'</span></div><div class="when">'+(safe(w.artist)||'Interpret unbekannt')+' · von '+safe(w.requester)+' · '+safe(w.created_at)+'</div>'+(w.message?'<p class="desc">'+safe(w.message)+'</p>':'')+(w.status==='new'?'<button type="button" class="ghost" onclick="completeDJWish('+Number(w.id)+')">✓ Als erledigt markieren</button>':'<button type="button" class="ghost" onclick="reopenDJWish('+Number(w.id)+')">↶ Wieder öffnen</button>')+'</article>').join(''):'<p class="sub">Noch keine Musikwünsche eingegangen.</p>';}catch(e){$('djWishCount').textContent=e.message;$('djWishList').textContent='Musikwünsche konnten nicht geladen werden.';}}
+async function loadDJWishes(){try{const d=await api('/api/dj/wishes');const wishes=d.wishes||[];const pending=wishes.filter(w=>w.status==='new').length;const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djWishCount').textContent=pending+' neue Wünsche · '+wishes.length+' insgesamt';$('djWishList').innerHTML=wishes.length?wishes.map(w=>'<article class="sched-item"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>'+safe(w.song_title)+'</b><span class="dj-live-badge '+(w.status==='new'?'is-live':'')+'">'+(w.status==='new'?'NEU':'ERLEDIGT')+'</span></div><div class="when">'+(safe(w.artist)||'Interpret unbekannt')+' · von '+safe(w.requester)+' · '+safe(w.created_at)+'</div>'+(w.message?'<p class="desc">'+safe(w.message)+'</p>':'')+(w.status==='new'?'<button type="button" class="ghost" onclick="completeDJWish('+Number(w.id)+')">✓ Als erledigt markieren</button>':'<button type="button" class="ghost" onclick="reopenDJWish('+Number(w.id)+')">↶ Wieder öffnen</button>')+' <button type="button" class="ghost" onclick="deleteDJWish('+Number(w.id)+')">🗑️ Löschen</button>'+'</article>').join(''):'<p class="sub">Noch keine Musikwünsche eingegangen.</p>';}catch(e){$('djWishCount').textContent=e.message;$('djWishList').textContent='Musikwünsche konnten nicht geladen werden.';}}
 async function setDJWishStatus(id,status){try{await api('/api/dj/wishes/'+id,{method:'PATCH',body:JSON.stringify({status})});await loadDJWishes();msg(status==='done'?'Wunsch als erledigt markiert.':'Wunsch wieder geöffnet.')}catch(e){msg(e.message)}}
 function completeDJWish(id){return setDJWishStatus(id,'done')}
 function reopenDJWish(id){return setDJWishStatus(id,'new')}
+async function deleteDJWish(id){if(!confirm('Diesen Musikwunsch wirklich endgültig löschen?'))return;try{await api('/api/dj/wishes/'+id,{method:'DELETE'});await loadDJWishes();msg('Musikwunsch wurde gelöscht.')}catch(e){msg(e.message)}}
 async function loadDJWishbox(){try{const d=await api('/api/dj/wishlist');$('djWishState').textContent=d.enabled?'Die Wunschbox ist geöffnet. Besucher können Wünsche senden.':'Die Wunschbox ist geschlossen. Besucher können keine Wünsche senden.';$('djWishToggle').textContent=d.enabled?'🔴 Wunschbox ausschalten':'🟢 Wunschbox einschalten';}catch(e){$('djWishState').textContent=e.message;$('djWishToggle').disabled=true}}
 async function toggleDJWishbox(){const b=$('djWishToggle');b.disabled=true;try{const current=await api('/api/dj/wishlist');const d=await api('/api/dj/wishlist',{method:'POST',body:JSON.stringify({enabled:!current.enabled})});await loadDJWishbox();msg(d.enabled?'Wunschbox wurde geöffnet.':'Wunschbox wurde geschlossen.')}catch(e){msg(e.message)}finally{b.disabled=false}}
 async function toggleDJStream(){const audio=$('djStream'),button=$('djStreamButton');if(audio.paused){button.disabled=true;$('djStreamState').textContent='Verbinde mit dem Stream …';try{await audio.play();button.textContent='Ⅱ';$('djStreamState').textContent='Stream läuft';$('djPlayerPanel').classList.add('is-playing')}catch(e){$('djStreamState').textContent='Stream konnte nicht gestartet werden. Bitte erneut versuchen.';msg('Der Stream konnte nicht gestartet werden.')}finally{button.disabled=false}}else{audio.pause();audio.src='https://stream.laut.fm/vexorahost';button.textContent='▶';$('djStreamState').textContent='Stream pausiert';$('djPlayerPanel').classList.remove('is-playing')}}
@@ -2634,6 +2635,21 @@ def dj_update_wish(wish_id):
     if not changed:
         return jsonify(error="Wunsch nicht gefunden."), 404
     audit(f"DJ:{session['dj_id']}", "radio_wish_updated", f"Wunsch #{wish_id}: {status}")
+    return jsonify(ok=True)
+
+
+@app.delete("/api/dj/wishes/<int:wish_id>")
+@dj_required
+@dj_csrf_required
+@limiter.limit("20 per hour")
+def dj_delete_wish(wish_id):
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM radio_wishes WHERE id=%s", (wish_id,))
+            changed = cur.rowcount
+    if not changed:
+        return jsonify(error="Wunsch nicht gefunden."), 404
+    audit(f"DJ:{session['dj_id']}", "radio_wish_deleted", f"Wunsch #{wish_id}")
     return jsonify(ok=True)
 
 
