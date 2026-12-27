@@ -107,7 +107,79 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 
 
 .team-update-panel{max-width:none;margin-top:18px}.team-update-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 20px}.team-update-stats>div{padding:14px;border:1px solid #194d8b;border-radius:12px;background:linear-gradient(145deg,#0d1b3c,#10102d);display:grid;gap:6px}.team-update-stats small{color:#8fb4e8;font-size:11px}.team-update-stats b{font-size:18px;color:#5ee1ff;overflow-wrap:anywhere}.tu-list{display:grid;gap:9px;margin:12px 0}.tu-item{padding:12px;border:1px solid #1c477f;border-radius:11px;background:#08142b;display:grid;gap:7px}.tu-item small{color:#91a9ce}.tu-item button{justify-self:start;padding:8px 11px;font-size:12px}.tu-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}.tu-form input{min-width:0}.tu-form label{margin:0;color:#a8c7f1;font-size:12px}.tu-form label input{margin-top:5px}.tu-poll-option{display:flex;align-items:center;gap:8px}.tu-poll-option button{flex:1;text-align:left;background:#101e40}.tu-poll-option button:disabled{opacity:.7}.tu-error{color:#ff9bdc;font-size:12px;min-height:18px}@media(max-width:620px){.team-update-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tu-form{grid-template-columns:1fr}}
-.chat-reactions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.chat-reactions button{padding:5px 8px;font-size:11px}.chat-reactions .reaction-active{border-color:#45d7ff;background:#123d62}#tuRoles select{max-width:220px;padding:9px;border-radius:9px;background:#08152e;color:#eef;border:1px solid #2862a3}</style></style>
+.chat-reactions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.chat-reactions button{padding:5px 8px;font-size:11px}.chat-reactions .reaction-active{border-color:#45d7ff;background:#123d62}#tuRoles select{max-width:220px;padding:9px;border-radius:9px;background:#08152e;color:#eef;border:1px solid #2862a3}
+/* MALVO TEAM – aufgeräumtes Dashboard-Layout */
+:root{--team-card:#0a1430;--team-line:rgba(95,157,255,.22);--team-muted:#9aafd2}
+.wrap{width:min(1540px,calc(100% - 48px));padding:22px 0 34px}
+header{height:auto;min-height:68px;padding:8px 0}
+.logo{white-space:nowrap}
+.topnav{gap:8px}
+.topnav a{padding:9px 10px;border-radius:9px;white-space:nowrap}
+.topnav .team-link{padding:9px 12px}
+.hero{min-height:190px;margin:18px 0 22px;padding:28px 34px;border-radius:22px}
+.hero-icon{width:88px;height:104px;font-size:52px}
+.hero:after{width:210px;height:210px;right:7%}
+.mic-art{font-size:120px;right:13%;opacity:.25}
+.onair{top:20px;right:22px;padding:8px 12px;font-size:11px}
+.layout{grid-template-columns:260px minmax(0,1fr);gap:22px}
+.sidebar{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;padding:16px 13px;border-radius:18px}
+.profile{padding-bottom:14px;margin-bottom:12px}
+.profile-avatar{width:76px;height:76px;font-size:36px}
+.side-nav{gap:5px}
+.side-nav a,.side-nav button{padding:10px 11px;font-size:13px}
+.online-box{margin-top:12px}
+.directory-head{margin-top:14px;padding-top:12px;border-top:1px solid var(--team-line)}
+.directory-head strong{display:block;color:#9bbbe9;font:700 10px Orbitron,sans-serif;letter-spacing:1.5px;margin-bottom:8px}
+.directory-head input{padding:10px 11px;font-size:12px}
+.team-grid{gap:7px;margin-top:10px}
+.team-card{padding:8px;border-radius:10px}
+.toolbar{margin:0 0 14px;padding:12px 15px;border-radius:12px}
+.team-dashboard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:0 0 16px}
+.team-stat{min-width:0;padding:15px 16px;border:1px solid var(--team-line);border-radius:15px;background:linear-gradient(145deg,rgba(13,28,62,.96),rgba(8,13,34,.96));box-shadow:0 8px 24px rgba(0,0,0,.15)}
+.team-stat span,.team-stat small{display:block;color:#9bb3d9;font-size:11px;line-height:1.4}
+.team-stat strong{display:block;margin:7px 0 4px;color:#67dcff;font:700 clamp(18px,2vw,25px) Orbitron,sans-serif;overflow-wrap:anywhere}
+.tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.tool-panel{padding:19px;border:1px solid var(--team-line);border-radius:16px;background:linear-gradient(155deg,rgba(10,21,48,.98),rgba(6,10,26,.98));box-shadow:0 8px 26px rgba(0,0,0,.16)}
+.tool-panel:before{height:2px;opacity:.65}
+.tool-panel h2{font-size:18px;line-height:1.3;letter-spacing:-.25px}
+.tool-panel h3{margin:18px 0 9px;font-size:14px;color:#d9e8ff}
+.tool-sub{margin:0 0 14px;font-size:12px;line-height:1.55;color:#9aafd2}
+.tools-grid>.tool-panel:nth-child(n+5){grid-column:1/-1}
+.tools-grid>.team-update-panel{margin-top:0}
+.team-update-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.team-update-stats>div{padding:12px 14px;border:1px solid var(--team-line);background:rgba(8,19,45,.8)}
+.team-update-stats small{font-size:10px;letter-spacing:.35px}
+.team-update-stats b{font:700 clamp(14px,1.7vw,19px) Orbitron,sans-serif}
+.tu-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tu-item{min-width:0;padding:11px 12px;border-color:var(--team-line);background:rgba(6,14,34,.72);border-radius:11px}
+.tu-item b{font-size:13px;overflow-wrap:anywhere}
+.tu-item small{font-size:11px;line-height:1.5}
+.tu-form{grid-template-columns:repeat(2,minmax(0,1fr));padding:13px;border:1px solid var(--team-line);border-radius:12px;background:rgba(5,12,30,.62)}
+.tu-form button{align-self:end}
+.chat-log{height:360px;background:rgba(3,8,22,.75);border-color:var(--team-line);gap:8px}
+.chat-message{max-width:100%;padding:11px 12px;border-radius:12px;background:#101d3c;border-color:rgba(95,157,255,.16)}
+.chat-message p{font-size:13px}
+.chat-message time{font-size:10px}
+.chat-reactions{gap:5px}
+.chat-reactions button{min-width:40px;padding:5px 8px}
+.chat-form{align-items:stretch}
+.chat-form input{min-height:44px}
+.voice-server{border-color:var(--team-line);box-shadow:none}
+.voice-server-header{padding:12px 14px}
+.discord-voice{min-height:300px}
+.voice-channel-list{width:100%}
+.voice-room{min-width:0}
+#teamSettings{margin-top:18px;padding:16px;border:1px solid var(--team-line);border-radius:13px;background:rgba(7,15,35,.6)}
+footer{margin-top:24px;padding:18px}
+button{min-height:40px}
+input,select{min-height:42px}
+:focus-visible{outline:2px solid #54dfff;outline-offset:3px}
+@media(max-width:1250px){.topnav a:not(.team-link){display:none}.layout{grid-template-columns:230px minmax(0,1fr)}}
+@media(max-width:980px){.wrap{width:min(100% - 28px,820px)}.layout{grid-template-columns:1fr}.sidebar{position:static;max-height:none;order:2}.maincol{order:1}.profile{display:flex;align-items:center;justify-content:center;gap:12px}.profile-avatar{width:52px;height:52px;margin:0;font-size:25px}.profile .role{margin:0}.side-nav{grid-template-columns:repeat(3,minmax(0,1fr))}.online-box{display:none}.directory-head{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}.directory-head strong{margin:0}.team-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.side-brand{display:none}}
+@media(max-width:700px){.wrap{width:calc(100% - 20px);padding-top:10px}.hero{min-height:150px;padding:20px 16px;gap:12px}.hero-icon{width:58px;height:70px;font-size:34px}.eyebrow{font-size:9px;letter-spacing:2px}h1{font-size:clamp(24px,7vw,38px)}.hero p{font-size:14px}.hero .motto{font-size:10px;letter-spacing:.5px;margin-top:8px}.team-dashboard{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.team-stat{padding:12px}.tools-grid{grid-template-columns:1fr;gap:11px}.tools-grid>.tool-panel:nth-child(n+5){grid-column:auto}.tool-panel{padding:15px}.team-update-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tu-list{grid-template-columns:1fr}.tu-form{grid-template-columns:1fr}.chat-log{height:300px}.side-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar{align-items:flex-start;flex-direction:column;gap:5px}}
+@media(max-width:390px){.team-grid{grid-template-columns:1fr}.profile{flex-wrap:wrap}.voice-controls button{flex:1}.team-update-stats{gap:7px}.team-stat strong{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.sidebar{scroll-behavior:auto}.tool-panel:hover,.team-card:hover{transform:none}}
+</style></style>
 <style>
 /* Team-Update 2026 */
 .team-dashboard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
