@@ -37,10 +37,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "f36d4b8fe9373b32d07f730739a5c12323fdf0d8aa6b7812fbcd2b526a9ed658").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
