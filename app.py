@@ -1974,6 +1974,53 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 @media(hover:none){.panel:hover,.card:hover,.tool-panel:hover,.player:hover,.wish:hover,.day:hover,.tr:hover,button:hover,.btn:hover,.primary:hover{transform:none;box-shadow:none;filter:none}}
 @media(prefers-reduced-motion:reduce){body:before{animation:none!important}.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr,button,.btn,.primary,.admin-login,#login,.login-card,.dash-welcome,.portal-head,.grid>.panel,.info-grid>.card{animation:none!important;transition:none!important;transform:none!important}}
 
+
+/* MALVO DJ PORTAL – VISUAL POLISH 2026 */
+:root{--dj-blue:#43d8ff;--dj-purple:#9b78ff;--dj-glass:rgba(17,22,42,.82)}
+html{scroll-behavior:smooth}
+body{background-color:#080b16}
+.top{padding:14px clamp(16px,5vw,64px);background:rgba(7,10,22,.86);border-bottom:1px solid rgba(89,164,255,.2);box-shadow:0 10px 35px rgba(0,0,0,.2)}
+.brand-badge{border-radius:15px;background:linear-gradient(140deg,#36dfff 0%,#687dff 52%,#bd75ff 100%);box-shadow:0 0 28px rgba(70,174,255,.28)}
+.brand h1{letter-spacing:.07em}
+main{max-width:1240px;padding:38px 22px 76px}
+#portal{gap:20px}
+#portal>.card{position:relative;overflow:hidden;background:linear-gradient(145deg,rgba(20,27,51,.96),rgba(12,17,34,.96));border:1px solid rgba(112,145,220,.19);border-radius:22px;box-shadow:0 18px 48px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.025);padding:24px}
+#portal>.card:before{content:"";position:absolute;inset:0 auto auto 22px;width:78px;height:2px;background:linear-gradient(90deg,var(--dj-blue),var(--dj-purple));opacity:.8}
+#portal>.card:hover{border-color:rgba(92,191,255,.4);box-shadow:0 22px 55px rgba(0,0,0,.3),0 0 28px rgba(67,160,255,.07);transform:translateY(-3px)}
+#portal>.card:first-child{background:radial-gradient(ellipse at 92% 5%,rgba(124,93,255,.2),transparent 38%),linear-gradient(120deg,rgba(20,39,76,.98),rgba(21,19,49,.98));border-color:rgba(94,177,255,.3);padding:28px}
+#portal>.card:first-child .portal-head{align-items:center;margin-bottom:16px}
+#portal>.card:first-child .portal-head h2{font-size:clamp(1.35rem,3vw,1.9rem);letter-spacing:-.025em}
+#portal>.card:first-child .portal-head .sub{font-size:.94rem}
+#portal .info-grid{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin-top:22px}
+#portal .info-item{background:rgba(6,12,29,.54);border:1px solid rgba(119,158,235,.16);border-radius:16px;padding:16px;min-height:88px}
+#portal .info-item small{letter-spacing:.08em}
+#portal .info-item strong{font-size:1.13rem}
+#portal .info-item:hover{border-color:rgba(67,216,255,.48);box-shadow:0 0 22px rgba(67,216,255,.08)}
+#portal .card h3{font-size:1.06rem;letter-spacing:-.01em}
+#portal .card .sub{line-height:1.65}
+#djPlayerPanel .dj-player-row{border-radius:18px;background:linear-gradient(110deg,rgba(27,66,106,.55),rgba(63,40,107,.42));border-color:rgba(105,160,255,.25)}
+#djPlayerPanel .dj-play-button{width:60px;height:60px;background:linear-gradient(135deg,#36dfff,#8874ff);box-shadow:0 0 30px rgba(75,178,255,.3)}
+#djLivePanel{background:radial-gradient(ellipse at 100% 0,rgba(49,219,170,.08),transparent 45%),linear-gradient(145deg,rgba(20,27,51,.96),rgba(12,17,34,.96))}
+#djLivePanel.is-live{border-color:rgba(71,255,173,.38);box-shadow:0 0 28px rgba(71,255,173,.08)}
+#djLiveStart{background:linear-gradient(120deg,#ff557e,#ff805d);color:#fff;box-shadow:0 8px 24px rgba(255,85,126,.18)}
+#djLiveEnd{border-color:rgba(255,125,146,.35);color:#ff9cad}
+#djWishPanel{background:radial-gradient(ellipse at 100% 0,rgba(143,106,255,.13),transparent 45%),linear-gradient(145deg,rgba(20,27,51,.96),rgba(12,17,34,.96))}
+#djWishToggle{border-radius:13px}
+#djWishList>div,.sched-item{background:rgba(7,13,29,.65);border:1px solid rgba(116,151,222,.18);border-radius:15px;padding:16px}
+#djIncomingWishes{min-width:0}
+#djWishCount{display:inline-flex;align-items:center;padding:7px 11px;border:1px solid rgba(91,167,255,.2);border-radius:999px;background:rgba(68,139,255,.08)}
+#djScheduleList .sched-item{margin-bottom:11px}
+input,textarea,select{background:rgba(6,11,25,.82);border-color:rgba(124,150,207,.25);border-radius:13px}
+input:focus,textarea:focus,select:focus{border-color:var(--dj-blue);box-shadow:0 0 0 3px rgba(67,216,255,.12),0 0 20px rgba(67,216,255,.06)}
+button,.btn{border-radius:13px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--dj-blue);outline-offset:3px}
+#portal>.card.links{background:linear-gradient(110deg,rgba(15,28,52,.96),rgba(26,19,53,.96))}
+#portal>.card.links .mono{display:inline-block;padding:5px 8px;border-radius:8px;background:rgba(67,216,255,.07)}
+.foot{padding-top:8px;letter-spacing:.1em}
+@media(max-width:720px){main{padding:22px 13px 48px}#portal{gap:14px}#portal>.card{padding:19px;border-radius:18px}#portal>.card:first-child{padding:21px}#portal .info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.top{padding:12px 14px}.brand h1{font-size:1rem}.brand-badge{width:38px;height:38px}#portal .info-grid{gap:8px}#portal .info-item{padding:12px;min-height:80px}#portal .info-item strong{font-size:1rem}.portal-head{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
 </style></style>
 </head>
 <body>
