@@ -105,6 +105,8 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 @media(hover:none){.panel:hover,.card:hover,.tool-panel:hover,.player:hover,.wish:hover,.day:hover,.tr:hover,button:hover,.btn:hover,.primary:hover{transform:none;box-shadow:none;filter:none}}
 @media(prefers-reduced-motion:reduce){body:before{animation:none!important}.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr,button,.btn,.primary,.admin-login,#login,.login-card,.dash-welcome,.portal-head,.grid>.panel,.info-grid>.card{animation:none!important;transition:none!important;transform:none!important}}
 
+
+.team-update-panel{max-width:none;margin-top:18px}.team-update-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 20px}.team-update-stats>div{padding:14px;border:1px solid #194d8b;border-radius:12px;background:linear-gradient(145deg,#0d1b3c,#10102d);display:grid;gap:6px}.team-update-stats small{color:#8fb4e8;font-size:11px}.team-update-stats b{font-size:18px;color:#5ee1ff;overflow-wrap:anywhere}.tu-list{display:grid;gap:9px;margin:12px 0}.tu-item{padding:12px;border:1px solid #1c477f;border-radius:11px;background:#08142b;display:grid;gap:7px}.tu-item small{color:#91a9ce}.tu-item button{justify-self:start;padding:8px 11px;font-size:12px}.tu-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}.tu-form input{min-width:0}.tu-form label{margin:0;color:#a8c7f1;font-size:12px}.tu-form label input{margin-top:5px}.tu-poll-option{display:flex;align-items:center;gap:8px}.tu-poll-option button{flex:1;text-align:left;background:#101e40}.tu-poll-option button:disabled{opacity:.7}.tu-error{color:#ff9bdc;font-size:12px;min-height:18px}@media(max-width:620px){.team-update-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tu-form{grid-template-columns:1fr}}
 </style></style>
 <style>
 /* Team-Update 2026 */
@@ -168,6 +170,21 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 
 <section class="tool-panel" aria-labelledby="teamRadioTitle"><h2 id="teamRadioTitle">▶️ Laut.fm-Player</h2><p class="tool-sub">Höre MALVO.EU RADIO direkt im Team-Bereich.</p><audio id="teamLautAudio" preload="none" src="https://stream.laut.fm/vexorahost"></audio><button id="teamLautButton" type="button">▶ Abspielen</button> <span id="teamLautState" class="status">Bereit</span></section>
 <section class="tool-panel" aria-labelledby="teamApplicationsTitle"><h2 id="teamApplicationsTitle">🎧 DJ-Bewerbungen</h2><p class="tool-sub" id="teamApplicationsState">Bewerbungsstatus wird geladen …</p><button id="teamApplicationsButton" type="button" class="hidden">Bewerbungen öffnen</button><p class="status" id="teamApplicationsHint">Nur Owner und Admin können diese Einstellung ändern.</p></section>
+
+<section class="tool-panel team-update-panel"><h2>📡 Team-Kontrollzentrum</h2><p class="tool-sub">Live-Status, Hörer, Wünsche und kommende Dienste – direkt aus MALVO.</p>
+<div class="team-update-stats"><div><small>Live-DJ</small><b id="tuLive">Wird geladen …</b></div><div><small>Live-Hörer</small><b id="tuListeners">–</b></div><div><small>Neue Wünsche</small><b id="tuWishes">–</b></div><div><small>Online-Team</small><b id="tuOnline">–</b></div></div>
+<h3>🗓️ Team-Dienstplan</h3><div id="tuShifts" class="tu-list">Dienste werden geladen …</div>
+<div id="tuShiftAdmin" class="tu-form hidden"><input id="tuShiftTitle" maxlength="180" placeholder="Dienst / Aufgabe"><input id="tuShiftPerson" maxlength="120" placeholder="Zuständige Person"><label>Beginn <input id="tuShiftStart" type="datetime-local"></label><label>Ende <input id="tuShiftEnd" type="datetime-local"></label><input id="tuShiftNotes" maxlength="1000" placeholder="Notiz (optional)"><button id="tuShiftSave" type="button">Dienst eintragen</button></div>
+</section>
+<section class="tool-panel team-update-panel"><h2>📊 Umfragen & Abstimmungen</h2><p class="tool-sub">Das Team kann abstimmen; Owner und Admin können neue Umfragen starten.</p>
+<div id="tuPolls" class="tu-list">Umfragen werden geladen …</div>
+<div id="tuPollAdmin" class="tu-form hidden"><input id="tuPollQuestion" maxlength="240" placeholder="Deine Frage"><input id="tuPollOptions" maxlength="500" placeholder="Antworten mit Komma trennen"><button id="tuPollCreate" type="button">Umfrage starten</button></div>
+</section>
+<section class="tool-panel team-update-panel"><h2>🛡️ Team-Verwaltung</h2><p class="tool-sub">Verwarnungen und Aktivität sind nur für Owner und Admin sichtbar.</p>
+<div id="tuWarnings" class="tu-list">Verwaltung wird geladen …</div>
+<div id="tuWarningAdmin" class="tu-form hidden"><input id="tuWarningMember" maxlength="120" placeholder="Teammitglied"><input id="tuWarningReason" maxlength="1000" placeholder="Grund der Verwarnung"><button id="tuWarningSave" type="button">Verwarnung dokumentieren</button></div>
+<h3>📜 Aktivitätsprotokoll</h3><div id="tuActivity" class="tu-list">Aktivität wird geladen …</div>
+</section>
 </div><div id="teamSettings" class="status" style="padding:12px;text-align:center">MALVO.EU RADIO · Gemeinsam sind wir stärker!</div>
 </div></div>
 </section>
@@ -187,7 +204,7 @@ async function showTeam(){
   document.getElementById('statMembers').textContent=members.length;
   document.getElementById('statRole').textContent=teamRole;
   document.getElementById('statAccess').textContent=data.access_label||'Team-Zugang';
-  startTeamTools();setupTeamLautPlayer();loadTeamApplicationGate();loadVoiceChannels();
+  startTeamTools();setupTeamLautPlayer();loadTeamUpdate();loadTeamApplicationGate();loadVoiceChannels();
   if(!members.length){teamList.replaceChildren(make('p','status','Noch keine Teammitglieder angelegt.'));return}
   teamList.replaceChildren(...members.map((member,index)=>{
    const card=make('article','team-card');card.style.animationDelay=Math.min(index*90,600)+'ms';
@@ -430,6 +447,40 @@ document.getElementById('unlockForm').addEventListener('submit',async e=>{
 });
 document.getElementById('lockButton').addEventListener('click',async()=>{await stopTeamTools();await fetch('/api/team/lock',{method:'POST'});teamCsrf='';inside.classList.add('hidden');gate.classList.remove('hidden');teamList.replaceChildren();errorBox.textContent='Du wurdest abgemeldet.'});
 (async()=>{try{const r=await fetch('/api/team/status',{cache:'no-store'}),d=await r.json();if(d.unlocked){teamCsrf=d.csrf||'';await showTeam()}}catch(e){} })();
+
+
+/* MALVO TEAM UPDATE 2.0 */
+function tuHeaders(){return {'Content-Type':'application/json','X-Team-CSRF':teamCsrf};}
+async function tuRequest(url,options={}){const r=await fetch(url,{...options,headers:{...(options.headers||{}),...(options.body?tuHeaders():{})},cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Aktion fehlgeschlagen.');return d;}
+function tuItem(title,detail){const n=make('div','tu-item');n.append(make('b','',title),make('small','',detail||''));return n;}
+async function loadTeamUpdate(){
+ const manager=['Owner','Admin'].includes(teamRole);
+ document.getElementById('tuShiftAdmin').classList.toggle('hidden',!manager);
+ document.getElementById('tuPollAdmin').classList.toggle('hidden',!manager);
+ document.getElementById('tuWarningAdmin').classList.toggle('hidden',!manager);
+ try{
+  const d=await tuRequest('/api/team/dashboard');
+  document.getElementById('tuLive').textContent=d.live?(d.live.dj_name||'Live')+' · '+(d.live.title||'Sendung'):'Nicht live';
+  document.getElementById('tuListeners').textContent=d.listeners_available?String(d.listeners):'Nicht verfügbar';
+  document.getElementById('tuWishes').textContent=String(d.wishes);
+  document.getElementById('tuOnline').textContent=String(d.online);
+  const shifts=document.getElementById('tuShifts');shifts.replaceChildren();
+  if(!d.shifts.length)shifts.append(make('p','status','Noch keine kommenden Dienste eingetragen.'));
+  d.shifts.forEach(x=>{const n=tuItem(x.title+' · '+x.assigned_to,new Date(x.starts_at).toLocaleString('de-DE')+' – '+new Date(x.ends_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+(x.notes?' · '+x.notes:''));if(manager){const b=make('button','secondary','Dienst löschen');b.onclick=async()=>{if(!confirm('Diesen Dienst löschen?'))return;try{await tuRequest('/api/team/shifts/'+x.id,{method:'DELETE',body:'{}'});loadTeamUpdate()}catch(e){alert(e.message)}};n.append(b)}shifts.append(n)});
+  renderTeamPolls(d.polls||[]);
+ }catch(e){document.getElementById('tuLive').textContent=e.message}
+ if(manager){loadTeamWarnings();loadTeamActivity()}
+}
+async function renderTeamPolls(polls){
+ const box=document.getElementById('tuPolls');box.replaceChildren();
+ if(!polls.length){box.append(make('p','status','Aktuell gibt es keine offenen Umfragen.'));return}
+ for(const p of polls){const item=tuItem(p.question,'Erstellt von '+p.created_by);const result=await tuRequest('/api/team/polls/'+p.id+'/results').catch(()=>null);(p.options||[]).forEach((opt,i)=>{const line=make('div','tu-poll-option');const b=make('button','secondary',opt+(result?' · '+result.counts[i]+' Stimmen':''));b.disabled=!!(result&&result.own_vote!==null);b.onclick=async()=>{try{await tuRequest('/api/team/polls/'+p.id+'/vote',{method:'POST',body:JSON.stringify({option_index:i})});loadTeamUpdate()}catch(e){alert(e.message)}};line.append(b);item.append(line)});box.append(item)}
+}
+async function loadTeamWarnings(){try{const d=await tuRequest('/api/team/warnings');const box=document.getElementById('tuWarnings');box.replaceChildren();if(!d.warnings.length)box.append(make('p','status','Keine Verwarnungen dokumentiert.'));d.warnings.forEach(w=>box.append(tuItem(w.member_label+' · '+new Date(w.created_at).toLocaleString('de-DE'),w.reason+' · von '+w.issued_by)))}catch(e){document.getElementById('tuWarnings').textContent=e.message}}
+async function loadTeamActivity(){try{const d=await tuRequest('/api/team/activity');const box=document.getElementById('tuActivity');box.replaceChildren();d.logs.slice(0,20).forEach(x=>box.append(tuItem(x.action+' · '+x.actor,new Date(x.created_at).toLocaleString('de-DE')+' · '+(x.details||''))))}catch(e){document.getElementById('tuActivity').textContent=e.message}}
+document.getElementById('tuShiftSave').addEventListener('click',async()=>{try{await tuRequest('/api/team/shifts',{method:'POST',body:JSON.stringify({title:document.getElementById('tuShiftTitle').value,assigned_to:document.getElementById('tuShiftPerson').value,starts_at:document.getElementById('tuShiftStart').value,ends_at:document.getElementById('tuShiftEnd').value,notes:document.getElementById('tuShiftNotes').value})});['tuShiftTitle','tuShiftPerson','tuShiftStart','tuShiftEnd','tuShiftNotes'].forEach(id=>document.getElementById(id).value='');loadTeamUpdate()}catch(e){alert(e.message)}});
+document.getElementById('tuPollCreate').addEventListener('click',async()=>{try{const options=document.getElementById('tuPollOptions').value.split(',').map(x=>x.trim()).filter(Boolean);await tuRequest('/api/team/polls',{method:'POST',body:JSON.stringify({question:document.getElementById('tuPollQuestion').value,options})});document.getElementById('tuPollQuestion').value='';document.getElementById('tuPollOptions').value='';loadTeamUpdate()}catch(e){alert(e.message)}});
+document.getElementById('tuWarningSave').addEventListener('click',async()=>{try{await tuRequest('/api/team/warnings',{method:'POST',body:JSON.stringify({member_label:document.getElementById('tuWarningMember').value,reason:document.getElementById('tuWarningReason').value})});document.getElementById('tuWarningMember').value='';document.getElementById('tuWarningReason').value='';loadTeamWarnings()}catch(e){alert(e.message)}});
 
 </script>
 <script>
