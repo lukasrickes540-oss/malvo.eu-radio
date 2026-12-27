@@ -679,7 +679,7 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <div class="row"><div><label>DJ-Name</label><input id="djDisplayName"></div><div><label>Vor- und Nachname</label><input id="djFullName"></div></div>
 <div class="row"><div><label>E-Mail (optional)</label><input id="djEmail" type="email"></div><div><label>Musikrichtung</label><input id="djStyle" placeholder="z. B. EDM, Charts"></div></div>
 <div class="row"><div><label>Sendetag</label><input id="djDay" placeholder="z. B. Freitag"></div><div><label>Sendezeit</label><input id="djTime" placeholder="z. B. 19:00–21:00 Uhr"></div></div>
-<button class="primary" onclick="createDJ()">DJ-Konto erstellen</button><div id="djMessage" class="panel hidden"></div></div>
+<button class="primary" onclick="createDJ()">DJ-Konto erstellen</button> <button onclick="createAdminDJ()">⭐ Extra-DJ-Konto für Admin erstellen</button><div id="djMessage" class="panel hidden"></div></div>
 <div class="panel"><h3>Alle DJs</h3><div id="djList">Lade DJs …</div></div></div>
 <div id="schedule" class="page hidden"><div class="panel"><h2>📅 Sendeplan verwalten</h2><label>DJ</label><select id="scheduleDj"></select><label>Sendung</label><input id="scheduleTitle" maxlength="180" placeholder="z. B. MALVO Nightmix"><label>Beginn</label><input id="scheduleStart" type="datetime-local"><label>Ende</label><input id="scheduleEnd" type="datetime-local"><label>Beschreibung</label><textarea id="scheduleDescription" maxlength="2000"></textarea><button class="primary" onclick="createSchedule()">Sendetermin eintragen</button></div><div class="panel"><h3>Geplante Sendungen</h3><div id="scheduleList">Lade Sendeplan …</div></div></div>
 <div id="radio" class="page hidden"><div class="panel"><h2>Radio-Verwaltung</h2><div class="panel"><h2>▶️ Laut.fm-Player</h2><p class="muted">Radio-Stream direkt im Admin-Bereich hören.</p><audio id="adminLautAudio" preload="none" src="https://stream.laut.fm/vexorahost"></audio><button class="primary" id="adminLautButton" onclick="toggleAdminLautPlayer()">▶ Abspielen</button><span class="muted" id="adminLautState">Bereit</span></div><label>Sendername</label><input id="radioName"><label>Stream-URL</label><input id="streamUrl"><label>Beschreibung</label><input id="radioDesc"><button class="primary" onclick="saveRadio()">Speichern</button><p class="muted" id="radioStatus"></p></div></div>
@@ -716,6 +716,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 async function createUser(){try{await api('/api/admin/users',{method:'POST',body:JSON.stringify({username:newUser.value,password:newPass.value})});newUser.value='';newPass.value='';await users();note('Moderator erstellt')}catch(e){note(e.message)}}
 async function delUser(u){if(!confirm('Benutzer '+u+' löschen?'))return;try{await api('/api/admin/users/'+encodeURIComponent(u),{method:'DELETE'});await users()}catch(e){note(e.message)}}
 async function djs(){let d=await api('/api/admin/djs');scheduleDj.innerHTML=d.djs.filter(x=>x.active).map(x=>'<option value="'+x.id+'">'+esc(x.display_name)+'</option>').join('')||'<option value="">Erst DJ-Konto erstellen</option>';djList.innerHTML='<table><tr><th>Bild</th><th>DJ</th><th>Login</th><th>Sendung</th><th>Status</th><th>Aktion</th></tr>'+d.djs.map(x=>`<tr><td>${x.avatar_url?'<img src="'+esc(x.avatar_url)+'" alt="" style="width:38px;height:38px;object-fit:cover;border-radius:50%">':'🎧'}</td><td>${esc(x.display_name)}</td><td>${esc(x.username)}</td><td>${esc(x.show_day)} ${esc(x.show_time)}</td><td>${x.active?'Aktiv':'Deaktiviert'}</td><td><button onclick="toggleDJ(${x.id},${x.active?0:1})">${x.active?'Deaktivieren':'Aktivieren'}</button> <button class="danger" onclick="deleteDJ(${x.id})">Löschen</button></td></tr>`).join('')+'</table>'||'Noch keine DJs angelegt.'}
+async function createAdminDJ(){if(!confirm('Ein zusätzliches DJ-Konto für den Admin erstellen?'))return;try{let d=await api('/api/admin/djs/admin-account',{method:'POST',body:JSON.stringify({})});let msg='⭐ MALVO Admin-DJ-Zugang\\n\\nLogin: '+d.username+'\\nStartpasswort: '+d.password+'\\nDJ-Portal: /dj\\n\\nBitte das Passwort sicher speichern und nach dem ersten Login ändern.';djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});await djs();note('Admin-DJ-Konto erstellt. Zugangsdaten werden einmalig angezeigt.')}catch(e){note(e.message)}}
 async function createDJ(){try{let data={username:djUsername.value, password:djPassword.value, display_name:djDisplayName.value, full_name:djFullName.value, email:djEmail.value, music_style:djStyle.value, show_day:djDay.value, show_time:djTime.value};let d=await api('/api/admin/djs',{method:'POST',body:JSON.stringify(data)});let msg=`🎧 Willkommen bei MALVO.EU RADIO!\n\nDein DJ-Zugang:\nLogin: ${data.username}\nStartpasswort: ${data.password}\nDJ-Portal: https://malvo-eu-radio.ethiodeploy.app/dj\n\nDJ-Name: ${data.display_name}\nSendetag: ${data.show_day||'Noch offen'}\nSendezeit: ${data.show_time||'Noch offen'}\nMusikrichtung: ${data.music_style||'Noch offen'}\n\nBitte melde dich an und ändere dein Startpasswort nach dem ersten Login.\n\nMALVO.EU RADIO – DEIN SOUND. DEIN MOMENT!`;djMessage.textContent=msg;djMessage.classList.remove('hidden');await navigator.clipboard.writeText(msg).catch(()=>{});djPassword.value='';await djs();note('DJ-Konto erstellt. Nachricht wurde zum Kopieren bereitgestellt.')}catch(e){note(e.message)}}
 async function toggleDJ(id,active){try{await api('/api/admin/djs/'+id,{method:'PATCH',body:JSON.stringify({active:!!active})});await djs()}catch(e){note(e.message)}}
 async function deleteDJ(id){if(!confirm('DJ-Konto wirklich löschen?'))return;try{await api('/api/admin/djs/'+id,{method:'DELETE'});await djs()}catch(e){note(e.message)}}
@@ -2342,6 +2343,29 @@ def dj_upload_avatar():
             if not cur.rowcount:
                 return jsonify(error="DJ-Konto nicht gefunden oder deaktiviert."),404
     return jsonify(ok=True,avatar_url=f"/api/site/djs/{session['dj_id']}/avatar")
+
+
+@app.post("/api/admin/djs/admin-account")
+@admin_required
+@csrf_required
+@limiter.limit("3 per hour")
+def admin_create_admin_dj():
+    """Create one separate DJ login for the administrator; password is shown only once."""
+    username = "malvo_admin_dj"
+    password = secrets.token_urlsafe(24)
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO dj_accounts (username,display_name,full_name,email,music_style,show_day,show_time,password_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (username, "MALVO Admin", "MALVO Admin", "", "Alle Musikrichtungen", "", "",
+                     password_hasher.hash(password))
+                )
+                dj_id = cur.lastrowid
+    except pymysql.err.IntegrityError:
+        return jsonify(error="Das Admin-DJ-Konto existiert bereits. Bitte nutze den normalen DJ-Passwort-Reset oder ändere das Passwort im DJ-Portal."), 409
+    audit(current_user(), "admin_dj_created", f"Separates Admin-DJ-Konto erstellt (ID {dj_id})")
+    return jsonify(ok=True, id=dj_id, username=username, password=password), 201
 
 
 @app.post("/api/admin/djs")
