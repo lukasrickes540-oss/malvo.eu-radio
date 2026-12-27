@@ -106,7 +106,19 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 @media(prefers-reduced-motion:reduce){body:before{animation:none!important}.panel,.card,.tool-panel,.hero,.malvo-onair,.player,.wish,.day,.tr,button,.btn,.primary,.admin-login,#login,.login-card,.dash-welcome,.portal-head,.grid>.panel,.info-grid>.card{animation:none!important;transition:none!important;transform:none!important}}
 
 </style></style>
-</head>
+<style>
+/* Team-Update 2026 */
+.team-dashboard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.team-stat{min-width:0;padding:16px;border:1px solid #214b8e;border-radius:15px;background:linear-gradient(145deg,#0d1b3c,#090f23);box-shadow:inset 0 1px #ffffff0b}
+.team-stat span{display:block;color:#9eb4d8;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}
+.team-stat strong{display:block;margin-top:8px;color:#f2f7ff;font:700 clamp(18px,2.4vw,27px) Orbitron,sans-serif;overflow-wrap:anywhere}
+.team-stat small{display:block;margin-top:5px;color:#7e9bc6;font-size:11px}
+.directory-head{display:grid;gap:8px;margin:16px 0 8px}.directory-head strong{font-size:12px;color:#cfe2ff}.directory-head input{padding:10px 11px;font-size:12px}
+.chat-tools{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.chat-tools .status{font-size:11px}.chat-tools button{padding:8px 11px;font-size:11px}
+.chat-message{position:relative}.chat-message time{padding-right:70px}.chat-message .chat-delete{position:absolute;right:9px;bottom:8px;padding:5px 8px;font-size:10px}
+@media(max-width:900px){.team-dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.team-dashboard{gap:8px}.team-stat{padding:12px}.team-stat strong{font-size:17px}}
+</style></head>
 <body><main class="wrap">
 <header><a class="logo" href="/">MALVO.EU <span>RADIO</span></a><nav class="topnav" aria-label="Hauptnavigation"><a href="/">⌂ Startseite</a><a href="/#player">♫ Player</a><a href="/#schedule">▦ Sendeplan</a><a href="/#wishes">☆ Wünsche</a><a href="/#news">▣ News</a><a href="/#community">♟ Community</a><a href="/#applications">➤ Applications</a><a class="team-link active" href="/team">♟ Team-Bereich <span style="color:#00e69a">●</span></a></nav></header>
 <section class="hero"><div class="hero-icon">♟</div><div><div class="eyebrow">MALVO.EU RADIO · INTERNER BEREICH</div><h1>TEAM-BEREICH</h1><p>MALVO.EU RADIO – Unser Team</p><div class="motto">KOMMUNIKATION　•　AUSTAUSCH　•　TEAMGEIST</div></div><div class="mic-art" aria-hidden="true">🎙</div><div class="onair">ON AIR</div></section>
@@ -119,12 +131,19 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <div class="layout">
 <aside class="sidebar"><div class="profile"><div class="profile-avatar">🐺</div><strong>MALVO.EU RADIO</strong><span id="myTeamRole" class="role">♛ Teammitglied</span></div>
 <nav class="side-nav" aria-label="Team-Navigation"><a class="active" href="#teamOverview">⌂ Team-Übersicht</a><a href="#chatTitle">▣ Team-Chat</a><a href="#voiceTitle">♬ Voice-Kanal</a><a href="#team-list">♟ Teammitglieder</a><a href="#teamSettings">⚙ Einstellungen</a><a class="back" href="/">← Zurück zur Seite</a><button id="lockButton" type="button">↪ Abmelden</button></nav>
-<div class="online-box"><h3>🟢 Gerade online</h3><div id="online-list" class="online-list"><span class="status">Lade Online-Status …</span></div></div><div id="team-list" class="team-grid" aria-live="polite"></div><p id="team-status" class="status" style="text-align:center"></p><div class="side-brand">▥ ▥ ▥ ▥ ▥<b>MALVO.EU RADIO</b>Dein Team. Deine Stimme.</div></aside>
+<div class="online-box"><h3>🟢 Gerade online <span id="onlineCount" style="float:right;color:#00e69a">–</span></h3><div id="online-list" class="online-list"><span class="status">Lade Online-Status …</span></div></div><div class="directory-head"><strong>TEAM SUCHEN</strong><input id="teamMemberSearch" type="search" maxlength="80" placeholder="Name oder Musikrichtung …" aria-label="Teammitglieder suchen"></div><div id="team-list" class="team-grid" aria-live="polite"></div><p id="team-status" class="status" style="text-align:center"></p><div class="side-brand">▥ ▥ ▥ ▥ ▥<b>MALVO.EU RADIO</b>Dein Team. Deine Stimme.</div></aside>
 <div class="maincol" id="teamOverview">
 <div class="toolbar"><span id="accessLabel" class="status"></span><span class="status">● Geschützter Team-Bereich</span></div>
+<div class="team-dashboard" aria-label="Team-Übersicht">
+ <div class="team-stat"><span>Teammitglieder</span><strong id="statMembers">–</strong><small>Aktive Radio-DJs</small></div>
+ <div class="team-stat"><span>Gerade online</span><strong id="statOnline">–</strong><small>Team-Verbindungen</small></div>
+ <div class="team-stat"><span>Deine Rolle</span><strong id="statRole">Team</strong><small id="statAccess">Geschützter Zugang</small></div>
+ <div class="team-stat"><span>Sprachkanal</span><strong id="statVoice">Bereit</strong><small id="statVoiceDetail">Wähle einen Raum</small></div>
+</div>
 <div class="tools-grid">
  <section class="tool-panel" aria-labelledby="chatTitle">
   <h2 id="chatTitle">💬 Team-Chat <span style="color:#00e69a;font-size:13px">● Live</span></h2><p class="tool-sub">Tauscht euch mit dem gesamten MALVO.EU RADIO-Team aus.</p>
+  <div class="chat-tools"><span id="chatNotificationState" class="status">Benachrichtigungen aus</span><button id="chatNotificationButton" class="secondary" type="button">🔔 Benachrichtigungen aktivieren</button></div>
   <div id="chatLog" class="chat-log" aria-live="polite"><p class="status">Chat wird geladen …</p></div>
   <form id="chatForm" class="chat-form"><input id="chatInput" maxlength="1000" autocomplete="off" placeholder="Deine Nachricht …" required><button type="submit">Senden</button></form>
   <p id="chatError" class="error" role="alert"></p>
@@ -164,7 +183,11 @@ async function showTeam(){
   const response=await fetch('/api/team/members',{cache:'no-store'});if(!response.ok)throw new Error('Deine Team-Sitzung ist abgelaufen. Bitte melde dich erneut an.');
   const data=await response.json(),members=data.djs||[];
   document.getElementById('accessLabel').textContent='Angemeldet: '+(data.access_label||'Team');
-  teamCsrf=data.csrf||teamCsrf;teamRole=data.role||'Teammitglied';document.getElementById('myTeamRole').textContent='♛ '+teamRole;startTeamTools();setupTeamLautPlayer();loadTeamApplicationGate();loadVoiceChannels();
+  teamCsrf=data.csrf||teamCsrf;teamRole=data.role||'Teammitglied';document.getElementById('myTeamRole').textContent='♛ '+teamRole;
+  document.getElementById('statMembers').textContent=members.length;
+  document.getElementById('statRole').textContent=teamRole;
+  document.getElementById('statAccess').textContent=data.access_label||'Team-Zugang';
+  startTeamTools();setupTeamLautPlayer();loadTeamApplicationGate();loadVoiceChannels();
   if(!members.length){teamList.replaceChildren(make('p','status','Noch keine Teammitglieder angelegt.'));return}
   teamList.replaceChildren(...members.map((member,index)=>{
    const card=make('article','team-card');card.style.animationDelay=Math.min(index*90,600)+'ms';
@@ -177,13 +200,14 @@ async function showTeam(){
    card.append(avatar,info);return card;
   }));
   teamStatus.textContent=members.length+' Teammitglied'+(members.length===1?'':'er')+' angemeldet';
+  filterTeamMembers();
  }catch(e){inside.classList.add('hidden');gate.classList.remove('hidden');errorBox.textContent=e.message}
 }
 
-let teamCsrf='',chatLastId=0,chatTimer=null,voiceTimer=null,signalTimer=null,voiceStream=null,voicePeerId='',signalLastId=0,onlineTimer=null,seenOnline=new Set(),onlineFirstLoad=true,teamRole='Teammitglied',voiceChannelId=1,voiceChannelLocked=false;
+let teamCsrf='',chatLastId=0,chatHasLoaded=false,chatTimer=null,voiceTimer=null,signalTimer=null,voiceStream=null,voicePeerId='',signalLastId=0,onlineTimer=null,seenOnline=new Set(),onlineFirstLoad=true,teamRole='Teammitglied',voiceChannelId=1,voiceChannelLocked=false;
 let joinAudioContext=null;document.addEventListener('pointerdown',()=>{try{const C=window.AudioContext||window.webkitAudioContext;if(C&&!joinAudioContext)joinAudioContext=new C();if(joinAudioContext&&joinAudioContext.state==='suspended')joinAudioContext.resume()}catch(e){}},{once:true});
 function playJoinTone(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=joinAudioContext||(joinAudioContext=new C()),osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(740,ctx.currentTime);osc.frequency.setValueAtTime(990,ctx.currentTime+.12);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.12,ctx.currentTime+.025);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.32);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.34);osc.onended=()=>{}}catch(e){}}
-async function pollOnline(){try{const r=await fetch('/api/team/presence',{method:'POST',headers:teamHeaders(),body:'{}',cache:'no-store'});if(!r.ok)return;const d=await r.json(),peers=d.peers||[],list=document.getElementById('online-list'),ids=new Set(peers.map(p=>p.peer_id));if(!onlineFirstLoad&&peers.some(p=>!seenOnline.has(p.peer_id)&&p.peer_id!==d.peer_id))playJoinTone();seenOnline=ids;onlineFirstLoad=false;list.replaceChildren(...peers.map(p=>{const row=make('div','online-person');row.append(make('span','online-dot'),make('span','',p.display_name||'Teammitglied'),make('small',p.role==='Owner'?'role-owner':'',p.role||'Teammitglied'));return row}));if(!peers.length)list.append(make('span','status','Niemand online.'))}catch(e){}}
+async function pollOnline(){try{const r=await fetch('/api/team/presence',{method:'POST',headers:teamHeaders(),body:'{}',cache:'no-store'});if(!r.ok)return;const d=await r.json(),peers=d.peers||[],list=document.getElementById('online-list'),ids=new Set(peers.map(p=>p.peer_id));if(!onlineFirstLoad&&peers.some(p=>!seenOnline.has(p.peer_id)&&p.peer_id!==d.peer_id))playJoinTone();seenOnline=ids;onlineFirstLoad=false;document.getElementById('onlineCount').textContent=peers.length;document.getElementById('statOnline').textContent=peers.length;list.replaceChildren(...peers.map(p=>{const row=make('div','online-person');row.append(make('span','online-dot'),make('span','',p.display_name||'Teammitglied'),make('small',p.role==='Owner'?'role-owner':'',p.role||'Teammitglied'));return row}));if(!peers.length)list.append(make('span','status','Niemand online.'))}catch(e){}}
 const voicePeers=new Map(),pendingCandidates=new Map();
 let voiceAudioContext=null,voiceMeters=new Map(),voiceMeterFrame=0;
 const teamHeaders=()=>({'Content-Type':'application/json','X-Team-CSRF':teamCsrf});
@@ -199,8 +223,12 @@ function addChatMessage(m,viewerId,viewerRole){
 async function loadChat(){
  try{
   const r=await fetch('/api/team/chat?all=1',{cache:'no-store'});if(!r.ok)throw new Error('Chat ist gerade nicht erreichbar.');
-  const d=await r.json();chatLastId=Math.max(0,...(d.messages||[]).map(m=>Number(m.id)||0));
-  chatLog.replaceChildren();(d.messages||[]).forEach(m=>addChatMessage(m,d.peer_id,d.role));chatLog.scrollTop=chatLog.scrollHeight;
+  const d=await r.json(),messages=d.messages||[],newest=Math.max(0,...messages.map(m=>Number(m.id)||0));
+  if(chatHasLoaded&&document.hidden&&newest>chatLastId){
+   const incoming=messages.filter(m=>Number(m.id)>chatLastId&&m.peer_id!==d.peer_id);
+   if(incoming.length)notifyNewTeamMessage(incoming[incoming.length-1]);
+  }
+  chatLastId=newest;chatLog.replaceChildren();messages.forEach(m=>addChatMessage(m,d.peer_id,d.role));chatLog.scrollTop=chatLog.scrollHeight;chatHasLoaded=true;
  }catch(e){document.getElementById('chatError').textContent=e.message}
 }
 async function deleteChatMessage(id){
@@ -216,7 +244,7 @@ async function sendChat(e){
  finally{button.disabled=false;input.focus()}
 }
 document.getElementById('chatForm').addEventListener('submit',sendChat);
-function voiceStatus(text,live=false){document.getElementById('voiceStatus').textContent=text;document.getElementById('voiceDot').classList.toggle('live',live)}
+function voiceStatus(text,live=false){document.getElementById('voiceStatus').textContent=text;document.getElementById('voiceDot').classList.toggle('live',live);document.getElementById('statVoice').textContent=live?'Verbunden':'Bereit';document.getElementById('statVoiceDetail').textContent=live?'Du bist im Sprachkanal':'Wähle einen Raum';}
 function startSpeakingMeter(stream,key){
  if(!voiceAudioContext)voiceAudioContext=new (window.AudioContext||window.webkitAudioContext)();
  if(voiceAudioContext.state==='suspended')voiceAudioContext.resume().catch(()=>{});
@@ -242,7 +270,7 @@ function stopSpeakingMeter(key){
 }
 function showVoiceUsers(peers){
  const box=document.getElementById('voiceUsers'),count=document.getElementById('voiceCount');
- count.textContent=(peers.length+(voiceStream?1:0))+' verbunden';
+ count.textContent=(peers.length+(voiceStream?1:0))+' verbunden';document.getElementById('statVoice').textContent=(peers.length+(voiceStream?1:0))+' online';document.getElementById('statVoiceDetail').textContent='Im aktuellen Sprachkanal';
  const cards=[];
  if(voiceStream){const me=make('div','voice-user me');me.dataset.peerId='self';me.append(make('div','voice-avatar','DU'),make('b','', 'Du'),make('span','voice-mic',voiceStream.getAudioTracks()[0]?.enabled?'🎙 Mikrofon aktiv':'🔇 Stummgeschaltet'));cards.push(me)}
  peers.forEach(p=>{const card=make('div','voice-user');card.dataset.peerId='peer:'+p.peer_id;const initials=String(p.display_name||'Team').split(/\\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();card.append(make('div','voice-avatar',initials||'👤'),make('b','',p.display_name||'Teammitglied'),make('span','voice-mic','🎧 Verbunden'));cards.push(card)});
@@ -384,7 +412,13 @@ document.getElementById('voiceMute').addEventListener('click',()=>{
 
 async function loadTeamApplicationGate(){try{const r=await fetch('/api/team/applications/settings',{cache:'no-store'}),d=await r.json();if(!r.ok)throw new Error(d.error||'Status nicht verfügbar');const state=document.getElementById('teamApplicationsState'),button=document.getElementById('teamApplicationsButton');state.textContent=d.enabled?'🟢 DJ-Bewerbungen sind geöffnet':'🔴 DJ-Bewerbungen sind geschlossen';button.classList.toggle('hidden',!d.can_manage);button.textContent=d.enabled?'Bewerbungen schließen':'Bewerbungen öffnen';button.dataset.enabled=String(d.enabled);button.onclick=async()=>{button.disabled=true;try{const update=await fetch('/api/team/applications/settings',{method:'POST',headers:teamHeaders(),body:JSON.stringify({enabled:button.dataset.enabled!=='true'})}),result=await update.json();if(!update.ok)throw new Error(result.error||'Einstellung konnte nicht geändert werden');await loadTeamApplicationGate()}catch(e){state.textContent=e.message}finally{button.disabled=false}}}catch(e){document.getElementById('teamApplicationsState').textContent=e.message}}
 function setupTeamLautPlayer(){const audio=document.getElementById('teamLautAudio'),button=document.getElementById('teamLautButton'),state=document.getElementById('teamLautState');if(!audio||button.dataset.ready)return;button.dataset.ready='1';button.addEventListener('click',async()=>{if(audio.paused){button.disabled=true;state.textContent='Verbinde …';try{await audio.play();button.textContent='Ⅱ Pausieren';state.textContent='Stream läuft'}catch(e){state.textContent='Stream konnte nicht gestartet werden'}finally{button.disabled=false}}else{audio.pause();button.textContent='▶ Abspielen';state.textContent='Pausiert'}})}
-function startTeamTools(){teamCsrf=window.teamCsrfToken||teamCsrf;chatLastId=0;chatLog.replaceChildren();loadChat();if(chatTimer)clearInterval(chatTimer);chatTimer=setInterval(loadChat,3000);onlineFirstLoad=true;seenOnline=new Set();pollOnline();if(onlineTimer)clearInterval(onlineTimer);onlineTimer=setInterval(pollOnline,10000)}
+function startTeamTools(){teamCsrf=window.teamCsrfToken||teamCsrf;chatLastId=0;chatHasLoaded=false;chatLog.replaceChildren();loadChat();if(chatTimer)clearInterval(chatTimer);chatTimer=setInterval(loadChat,3000);onlineFirstLoad=true;seenOnline=new Set();pollOnline();if(onlineTimer)clearInterval(onlineTimer);onlineTimer=setInterval(pollOnline,10000)}
+function filterTeamMembers(){const query=(document.getElementById('teamMemberSearch')?.value||'').trim().toLocaleLowerCase('de-DE');let visible=0;teamList.querySelectorAll('.team-card').forEach(card=>{const match=card.textContent.toLocaleLowerCase('de-DE').includes(query);card.classList.toggle('hidden',!match);if(match)visible++});if(query)teamStatus.textContent=visible+' passende Teammitglieder';}
+document.getElementById('teamMemberSearch').addEventListener('input',filterTeamMembers);
+function updateNotificationButton(){const state=document.getElementById('chatNotificationState'),button=document.getElementById('chatNotificationButton');if(!('Notification'in window)){state.textContent='Browser-Benachrichtigungen nicht verfügbar';button.disabled=true;return}const granted=Notification.permission==='granted';state.textContent=granted?'🟢 Browser-Benachrichtigungen aktiv':Notification.permission==='denied'?'Benachrichtigungen im Browser blockiert':'Benachrichtigungen aus';button.textContent=granted?'🔔 Aktiviert':'🔔 Benachrichtigungen aktivieren';}
+function notifyNewTeamMessage(message){if(!('Notification'in window)||Notification.permission!=='granted')return;try{const notice=new Notification('MALVO.EU RADIO · Team-Chat',{body:(message.display_name||'Teammitglied')+': '+String(message.message||'').slice(0,140),tag:'malvo-team-chat'});notice.onclick=()=>{window.focus();document.getElementById('chatTitle').scrollIntoView({behavior:'smooth',block:'center'});notice.close()};setTimeout(()=>notice.close(),7000)}catch(e){}}
+document.getElementById('chatNotificationButton').addEventListener('click',async()=>{if(!('Notification'in window)){updateNotificationButton();return}if(Notification.permission!=='granted'){try{await Notification.requestPermission()}catch(e){}}updateNotificationButton();});
+updateNotificationButton();
 function stopTeamTools(){if(chatTimer)clearInterval(chatTimer);if(onlineTimer)clearInterval(onlineTimer);chatTimer=onlineTimer=null;leaveVoice()}
 
 document.getElementById('unlockForm').addEventListener('submit',async e=>{
