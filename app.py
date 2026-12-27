@@ -710,6 +710,7 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 <p class="muted" id="statsUpdated">Statistiken werden geladen …</p>
 <div class="panel"><h3>⚡ Schnellzugriff</h3><div class="dash-actions"><button onclick="document.querySelector('[data-tab=\'radio\']').click()">📻 Radio-Einstellungen</button><button onclick="document.querySelector('[data-tab=\'wishes\']').click()">♫ Musikwünsche</button><button onclick="document.querySelector('[data-tab=\'tickets\']').click()">▣ Support-Tickets</button><button onclick="document.querySelector('[data-tab=\'applications\']').click()">✦ DJ-Bewerbungen</button><button onclick="document.querySelector('[data-tab=\'website\']').click()">⌘ Website</button><button onclick="document.querySelector('[data-tab=\'backup\']').click()">⬇ Backup erstellen</button></div></div>
 <div class="panel"><h3>◷ Letzte Aktivitäten</h3><div id="activity" class="muted">Lade …</div></div>
+<div class="panel"><h3>🛡️ Systemstatus</h3><p class="muted">Automatische Prüfung alle 30 Sekunden.</p><div id="systemStatus" class="muted">System wird geprüft …</div></div>
 </div>
 <div id="users" class="page hidden"><div class="panel"><h2>Benutzerverwaltung</h2><div class="row"><div><label>Benutzername</label><input id="newUser"></div><div><label>Passwort (mind. 14 Zeichen)</label><input id="newPass" type="password"></div></div><button class="primary" onclick="createUser()">Moderator erstellen</button><div id="userList"></div></div></div>
 <div id="djs" class="page hidden">
@@ -748,7 +749,8 @@ async function login(){try{await token();let d=await api('/api/auth/login',{meth
 async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch(e){}location.reload()}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
-async function loadAll(){await Promise.allSettled([stats(),users(),radio(),djs(),schedule(),wishes(),tickets(),applications(),website(),keys(),teamCodes(),audit(),securityStatus()]);if(!window.malvoStatsTimer)window.malvoStatsTimer=setInterval(()=>stats().catch(()=>{}),30000)}
+async function loadAll(){await Promise.allSettled([stats(),systemStatus(),users(),radio(),djs(),schedule(),wishes(),tickets(),applications(),website(),keys(),teamCodes(),audit()]);if(!window.malvoStatsTimer)window.malvoStatsTimer=setInterval(()=>{stats().catch(()=>{});systemStatus().catch(()=>{})},30000)}
+async function systemStatus(){const box=document.getElementById('systemStatus');if(!box)return;try{const d=await api('/api/admin/system-status');const row=(name,ok,detail)=>'<div class="status-row"><strong>'+esc(name)+'</strong><span>'+(ok?'🟢 Online':'🔴 Prüfen')+'</span><small>'+esc(detail||'')+'</small></div>';box.innerHTML=[row('Webserver',d.backend,'Flask-Anwendung'),row('MySQL-Datenbank',d.database,d.database?'Verbindung erfolgreich':'Datenbank nicht erreichbar'),row('laut.fm-Schnittstelle',d.lautfm,d.lautfm?'Hörerzahlen abrufbar':'Schnittstelle momentan nicht erreichbar')].join('');}catch(e){box.textContent='Systemstatus konnte nicht geladen werden: '+e.message}}
 async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;sApplications.textContent=d.pending_applications;sOnlineTeam.textContent=d.online_team;sLiveShows.textContent=d.live_shows;sListeners.textContent=d.listeners_available?d.listeners:'–';statsUpdated.textContent='Zuletzt aktualisiert: '+new Date(d.refreshed_at||Date.now()).toLocaleString('de-DE')+' · Aktualisierung alle 30 Sekunden';activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
 async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.created_at||''}</td><td>${u.protected?'Geschütztes Hauptkonto':'<button class="danger" onclick=\'delUser('+JSON.stringify(u.username)+')\'>Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -3664,6 +3666,27 @@ def revoke_api_key(key_id):
 # STATS / AUDIT / BACKUP
 # =========================================================
 
+@app.get("/api/admin/system-status")
+@admin_required
+def admin_system_status():
+    database_ok = False
+    try:
+        with db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                database_ok = cur.fetchone() is not None
+    except Exception:
+        app.logger.exception("Admin system status: MySQL nicht erreichbar")
+
+    listener_count, _checked_at = fetch_lautfm_listener_count()
+    return jsonify(
+        backend=True,
+        database=database_ok,
+        lautfm=listener_count is not None,
+        checked_at=datetime.now(timezone.utc).isoformat()
+    )
+
+
 @app.get("/api/admin/stats")
 @admin_required
 def admin_stats():
@@ -3713,9 +3736,10 @@ def admin_audit():
 @admin_required
 def admin_backup():
     tables = ["moderators", "dj_accounts", "radio_settings", "site_settings", "support_tickets",
-              "radio_wishes", "api_keys", "dj_schedule", "radio_live_status", "audit_logs", "team_access_codes",
-              "team_chat_messages", "team_voice_channels", "team_voice_peers",
-              "team_voice_signals", "team_online_peers"]
+              "radio_wishes", "api_keys", "dj_schedule", "radio_live_status", "audit_logs",
+              "team_access_codes", "team_chat_messages", "team_chat_reactions", "team_shifts",
+              "team_polls", "team_poll_votes", "team_warnings", "team_voice_channels",
+              "team_voice_peers", "team_voice_signals", "team_online_peers"]
     export = {"format": "MALVO.EU RADIO database export", "version": 2,
               "created_at": datetime.now(timezone.utc).isoformat(), "tables": {}}
     import base64
