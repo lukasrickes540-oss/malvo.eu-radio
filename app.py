@@ -1032,14 +1032,29 @@ def team_chat_list():
     with db() as conn:
         with conn.cursor() as cur:
             if full:
-                cur.execute("""SELECT id,peer_id,display_name,message,created_at FROM team_chat_messages
-                               ORDER BY id DESC LIMIT 100""")
+                cur.execute("""SELECT id,peer_id,display_name,message,created_at,is_pinned FROM team_chat_messages
+                               WHERE recipient_peer IS NULL OR recipient_peer=%s OR peer_id=%s
+                               ORDER BY id DESC LIMIT 100""", (session["team_peer_id"],session["team_peer_id"]))
             else:
-                cur.execute("""SELECT id,peer_id,display_name,message,created_at FROM team_chat_messages
-                               WHERE id>%s ORDER BY id ASC LIMIT 100""", (after,))
+                cur.execute("""SELECT id,peer_id,display_name,message,created_at,is_pinned FROM team_chat_messages
+                               WHERE id>%s AND (recipient_peer IS NULL OR recipient_peer=%s OR peer_id=%s)
+                               ORDER BY id ASC LIMIT 100""", (after,session["team_peer_id"],session["team_peer_id"]))
             rows = cur.fetchall()
+            cur.execute("""SELECT message_id,reaction,COUNT(*) AS count,
+                                  SUM(peer_id=%s) AS mine
+                           FROM team_chat_reactions GROUP BY message_id,reaction""",
+                        (session["team_peer_id"],))
+            reaction_rows = cur.fetchall()
+    reaction_map = {}
+    for reaction in reaction_rows:
+        reaction_map.setdefault(int(reaction["message_id"]), []).append({
+            "reaction": reaction["reaction"], "count": int(reaction["count"]),
+            "mine": bool(reaction["mine"])
+        })
     for row in rows:
         row["id"] = int(row["id"])
+        row["is_pinned"] = bool(row.get("is_pinned"))
+        row["reactions"] = reaction_map.get(int(row["id"]), [])
         row["created_at"] = now_iso(row["created_at"])
     if full:
         rows.reverse()
@@ -1501,6 +1516,48 @@ def team_activity():
             rows=cur.fetchall()
     for row in rows: row["created_at"]=now_iso(row["created_at"])
     return jsonify(logs=rows)
+
+
+
+@app.get("/api/team/roles")
+@team_session_required
+def team_roles_list():
+    if session.get("team_role") not in ("Owner", "Admin"):
+        return jsonify(error="Keine Berechtigung."),403
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,label,issued_to,role,active FROM team_access_codes ORDER BY label ASC")
+            rows=cur.fetchall()
+    return jsonify(members=rows,can_assign_owner=session.get("team_role")=="Owner")
+
+
+@app.patch("/api/team/roles/<int:code_id>")
+@team_session_required
+@team_csrf_required
+def team_role_update(code_id):
+    actor_role=session.get("team_role")
+    if actor_role not in ("Owner","Admin"):
+        return jsonify(error="Keine Berechtigung."),403
+    role=str(json_body().get("role","")).strip()
+    allowed=("Admin","Moderator","DJ","Teammitglied")
+    if role=="Owner" and actor_role!="Owner":
+        return jsonify(error="Nur Owner dürfen Owner-Rechte vergeben."),403
+    if role not in allowed+("Owner",):
+        return jsonify(error="Ungültige Rolle."),400
+    if int(session.get("team_access_id") or 0)==code_id:
+        return jsonify(error="Deine eigene Rolle kann hier nicht geändert werden."),400
+    with db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT role,label FROM team_access_codes WHERE id=%s",(code_id,))
+            target=cur.fetchone()
+            if not target: return jsonify(error="Teammitglied nicht gefunden."),404
+            if target["role"]=="Owner" and actor_role!="Owner":
+                return jsonify(error="Nur Owner dürfen Owner-Rollen ändern."),403
+            if target["role"]=="Admin" and actor_role!="Owner":
+                return jsonify(error="Nur Owner dürfen Admin-Rollen ändern."),403
+            cur.execute("UPDATE team_access_codes SET role=%s WHERE id=%s",(role,code_id))
+    audit(session.get("team_access_label","Team"),"team_role_changed",f"{target['label']}: {role}")
+    return jsonify(ok=True)
 
 
 @app.get("/api/team/members")
