@@ -2026,6 +2026,8 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
     <div class="card">
       <h3>✏️ Profil bearbeiten</h3>
       <p class="sub">Kurzer Text über dich – sichtbar für das Team und optional auf der Website.</p>
+      <label for="djDisplayNameInput">Dein DJ-Name</label>
+      <input id="djDisplayNameInput" maxlength="120" placeholder="Dein angezeigter DJ-Name">
       <label for="djBioInput">Bio / Über mich</label>
       <textarea id="djBioInput" maxlength="1500" placeholder="Schreib etwas über deinen Stil, deine Shows …"></textarea>
       <button type="button" onclick="saveDJProfile()">Profil speichern</button>
@@ -2084,13 +2086,14 @@ function show(d){
   $('time').textContent=d.show_time||'Noch offen';
   $('email').textContent=d.email||'';
   $('djBioText').textContent=d.bio||'Noch keine Beschreibung hinterlegt.';
+  $('djDisplayNameInput').value=d.display_name||'';
   $('djBioInput').value=d.bio||'';
   $('djAvatarPreview').src=d.avatar_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22104%22 height=%22104%22%3E%3Crect width=%22104%22 height=%22104%22 rx=%2252%22 fill=%22%231b2036%22/%3E%3Ctext x=%2252%22 y=%2263%22 text-anchor=%22middle%22 font-size=%2240%22 fill=%22%2322e3ff%22%3E'+encodeURIComponent((d.display_name||'DJ').trim().slice(0,1).toUpperCase())+'%3C/text%3E%3C/svg%3E';
   loadDJSchedule();
   loadDJLiveStatus();
   loadDJWishbox();
 }
-async function saveDJProfile(){try{await api('/api/dj/profile',{method:'POST',body:JSON.stringify({bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';msg('Profil gespeichert.')}catch(e){msg(e.message)}}
+async function saveDJProfile(){try{const display_name=$('djDisplayNameInput').value.trim();if(display_name.length<2||display_name.length>120)throw Error('Dein DJ-Name muss 2 bis 120 Zeichen haben.');await api('/api/dj/profile',{method:'POST',body:JSON.stringify({display_name,bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';$('djName').textContent=display_name;$('welcome').textContent='Willkommen, '+display_name+'!';msg('DJ-Name und Profil gespeichert.')}catch(e){msg(e.message)}}
 async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
 async function loadDJSchedule(){try{$('djScheduleList').innerHTML='<div class="sched-loading"></div>';let r=await fetch('/api/dj/schedule');let d=await r.json();const items=d.items||[];const safe=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));$('djScheduleList').innerHTML=items.length?items.map((x,i)=>'<div class="sched-item" style="animation:fadeInUp .4s ease both;animation-delay:'+(i*.06)+'s"><b>'+safe(x.title)+'</b><div class="when">'+safe(x.starts_at)+' – '+safe(x.ends_at)+'</div><p class="desc">'+safe(x.description)+'</p><button class="ghost" type="button" onclick="deleteDJShow('+Number(x.id)+')">Termin löschen</button></div>').join(''):'<p class="sub" style="margin:0">Noch keine Sendetermine eingetragen.</p>'}catch(e){$('djScheduleList').textContent=e.message}}
 async function loadDJWishbox(){try{const d=await api('/api/dj/wishlist');$('djWishState').textContent=d.enabled?'Die Wunschbox ist geöffnet. Besucher können Wünsche senden.':'Die Wunschbox ist geschlossen. Besucher können keine Wünsche senden.';$('djWishToggle').textContent=d.enabled?'🔴 Wunschbox ausschalten':'🟢 Wunschbox einschalten';}catch(e){$('djWishState').textContent=e.message;$('djWishToggle').disabled=true}}
@@ -2286,15 +2289,21 @@ def dj_change_password():
 @dj_csrf_required
 @limiter.limit("10 per hour")
 def dj_update_profile():
-    bio=str(json_body().get("bio","")).strip()[:1500]
+    data=json_body()
+    bio=str(data.get("bio","")).strip()[:1500]
+    display_name=str(data.get("display_name","")).strip()
+    if len(display_name)<2 or len(display_name)>120:
+        return jsonify(error="Dein DJ-Name muss 2 bis 120 Zeichen haben."),400
     with db() as conn:
         with conn.cursor() as cur:
-            cur.execute("UPDATE dj_accounts SET bio=%s WHERE id=%s AND active=1",(bio,session["dj_id"]))
+            cur.execute("UPDATE dj_accounts SET display_name=%s,bio=%s WHERE id=%s AND active=1",
+                        (display_name,bio,session["dj_id"]))
             if not cur.rowcount:
                 cur.execute("SELECT id FROM dj_accounts WHERE id=%s AND active=1",(session["dj_id"],))
                 if not cur.fetchone():
                     return jsonify(error="DJ-Konto nicht gefunden."),404
-    return jsonify(ok=True)
+    audit("DJ:"+str(session["dj_id"]),"dj_profile_updated",f"Anzeigename geändert: {display_name}")
+    return jsonify(ok=True,display_name=display_name)
 
 
 @app.get("/api/admin/djs")
