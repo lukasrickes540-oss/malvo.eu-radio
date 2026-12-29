@@ -2368,15 +2368,63 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:420px){.top{padding:12px 14px}.brand h1{font-size:1rem}.brand-badge{width:38px;height:38px}#portal .info-grid{gap:8px}#portal .info-item{padding:12px;min-height:80px}#portal .info-item strong{font-size:1rem}.portal-head{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
-</style></style>
+/* DJ portal redesign: warm studio-console palette */
+:root{--bg:#0b0f10;--bg2:#111716;--card:#151c1a;--card2:#1a2420;--line:#2b3932;--line2:#405147;--text:#f4f4eb;--soft:#cbd2c8;--mute:#9ba99d;--cyan:#f3bd55;--cyan-dim:rgba(243,189,85,.11);--pink:#ff795e;--pink-dim:rgba(255,121,94,.12);--green:#42d99b;--danger:#ff795e;--dj-blue:#f3bd55;--dj-purple:#ff795e;--dj-glass:rgba(20,27,24,.92)}
+body{background:radial-gradient(ellipse 75% 42% at 50% -12%,rgba(196,126,49,.16),transparent 65%),radial-gradient(ellipse 38% 30% at 92% 18%,rgba(67,199,147,.07),transparent 70%),#0b0f10}
+body:before{background:radial-gradient(ellipse at 10% 18%,rgba(243,189,85,.09),transparent 38%),radial-gradient(ellipse at 90% 78%,rgba(66,217,155,.07),transparent 40%),radial-gradient(circle,rgba(243,189,85,.12) 1px,transparent 1.8px),radial-gradient(circle,rgba(255,121,94,.1) 1px,transparent 1.8px)}
+.top{background:rgba(11,15,16,.88);border-bottom-color:rgba(243,189,85,.18);box-shadow:0 12px 36px rgba(0,0,0,.24)}
+.brand-badge{background:linear-gradient(140deg,#f3bd55,#ff795e);color:#17140d;box-shadow:0 0 26px rgba(243,189,85,.2);animation:softGlow 4s ease-in-out infinite}
+.brand h1{letter-spacing:.1em}.brand p{letter-spacing:.13em;text-transform:uppercase;font-size:.67rem}
+main{max-width:1280px;padding-top:34px}
+#login{max-width:470px;margin:clamp(38px,9vh,100px) auto}
+#login .card{padding:34px;background:linear-gradient(145deg,rgba(27,35,31,.98),rgba(17,23,21,.98));border-color:rgba(243,189,85,.22);box-shadow:0 28px 80px rgba(0,0,0,.45),inset 0 1px rgba(255,255,255,.035)}
+#login .logo-row .icon{border-radius:20px;background:linear-gradient(135deg,#f3bd55,#ff795e);color:#17140d;box-shadow:0 0 28px rgba(243,189,85,.19);animation:scaleIn .55s cubic-bezier(.22,1,.36,1) both}
+#login .logo-row h2{font-size:1.55rem;letter-spacing:-.04em}
+#login .logo-row p{max-width:290px;margin:8px auto 0;line-height:1.6}
+#login button.full{background:linear-gradient(110deg,#f3bd55,#f09a52);color:#17140d;box-shadow:0 8px 24px rgba(243,189,85,.16)}
+#portal{gap:16px}
+#portal>.card{background:linear-gradient(150deg,rgba(24,32,28,.98),rgba(17,23,21,.98));border-color:rgba(153,177,157,.15);border-radius:20px;box-shadow:0 18px 45px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.025);padding:24px}
+#portal>.card:before{background:linear-gradient(90deg,#f3bd55,#42d99b);width:64px;left:24px}
+#portal>.card:first-child{background:radial-gradient(ellipse at 95% 0,rgba(243,189,85,.12),transparent 38%),linear-gradient(125deg,#1d2822,#141c18 68%,#1b211a);border-color:rgba(243,189,85,.25);padding:30px}
+#portal>.card:first-child .portal-head h2{font-size:clamp(1.5rem,3vw,2.1rem);letter-spacing:-.05em}
+#portal>.card:first-child .portal-head .sub{color:#b4c0b5}
+#portal .info-item{background:rgba(8,13,11,.48);border-color:rgba(161,183,164,.13);border-radius:14px;min-height:90px}
+#portal .info-item:hover{background:rgba(243,189,85,.055);border-color:rgba(243,189,85,.38);box-shadow:0 8px 24px rgba(0,0,0,.16)}
+#portal .info-item small{color:#9eaa9f;letter-spacing:.09em}
+#portal .info-item strong{color:#f4f4eb}
+.dj-section-kicker{color:#e4b85c;letter-spacing:.19em}
+#djPlayerPanel .dj-player-row{background:linear-gradient(110deg,rgba(49,58,43,.62),rgba(40,42,30,.4));border-color:rgba(243,189,85,.2)}
+#djPlayerPanel .dj-play-button{background:linear-gradient(135deg,#f3bd55,#f08b54);color:#17140d;box-shadow:0 0 28px rgba(243,189,85,.2)}
+#djPlayerPanel.is-playing .dj-play-button{box-shadow:0 0 0 6px rgba(66,217,155,.1),0 0 30px rgba(66,217,155,.2)}
+.dj-equalizer i{background:linear-gradient(#f3bd55,#42d99b)}
+#djLivePanel{background:radial-gradient(ellipse at 100% 0,rgba(66,217,155,.09),transparent 44%),linear-gradient(150deg,rgba(24,32,28,.98),rgba(17,23,21,.98))}
+#djLivePanel.is-live{border-color:rgba(66,217,155,.42);box-shadow:0 0 28px rgba(66,217,155,.09)}
+#djLivePanel.is-live .dj-live-badge{color:#62eaae;border-color:rgba(66,217,155,.45);background:rgba(66,217,155,.1)}
+#djLiveStart{background:linear-gradient(120deg,#ff795e,#f0a24f);color:#1b130f;box-shadow:0 8px 24px rgba(255,121,94,.15)}
+#djLiveEnd{border-color:rgba(255,121,94,.34);color:#ff9b83}
+#djWishPanel{background:radial-gradient(ellipse at 100% 0,rgba(243,189,85,.09),transparent 45%),linear-gradient(150deg,rgba(24,32,28,.98),rgba(17,23,21,.98));border-color:rgba(243,189,85,.18)}
+#djWishToggle{background:linear-gradient(110deg,#e7b44f,#db9651);color:#1b170d;box-shadow:0 8px 22px rgba(243,189,85,.12)}
+#djWishCount{border-color:rgba(243,189,85,.2);background:rgba(243,189,85,.07);color:#f3d48f}
+#djWishList>div,.sched-item{background:rgba(8,13,11,.5);border-color:rgba(161,183,164,.14);border-radius:14px}
+.sched-item .when{color:#e9bd62}
+input,textarea,select{background:rgba(8,13,11,.72);border-color:rgba(161,183,164,.2)}
+input:focus,textarea:focus,select:focus{border-color:#f3bd55;box-shadow:0 0 0 3px rgba(243,189,85,.12),0 0 20px rgba(243,189,85,.05)}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline-color:#f3bd55}
+#portal>.card.links{background:linear-gradient(110deg,rgba(25,34,29,.98),rgba(20,28,24,.98))}
+#portal>.card.links .mono{background:rgba(243,189,85,.07)}
+.foot{color:#849187;letter-spacing:.13em}
+@media(max-width:720px){main{padding:20px 13px 44px}#portal{gap:13px}#portal>.card{padding:19px;border-radius:17px}#portal>.card:first-child{padding:22px}#login .card{padding:27px 22px}}
+@media(prefers-reduced-motion:reduce){#portal>.card:hover,.info-item:hover,.sched-item:hover{transform:none}}
+
+</style>
 </head>
 <body>
 <header class="top">
   <div class="brand">
-    <div class="brand-badge">🎧</div>
+    <div class="brand-badge">🎛</div>
     <div>
       <h1>MALVO.EU RADIO</h1>
-      <p>DJ Portal</p>
+      <p>Studio Control · DJ Portal</p>
     </div>
   </div>
   <button class="ghost" type="button" onclick="location.href='/'">Zur Radio-Seite</button>
