@@ -9,6 +9,7 @@ import hashlib
 import urllib.request
 import urllib.error
 import xml.etree.ElementTree as ET
+from html import escape as html_escape
 from html.parser import HTMLParser
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -37,11 +38,12 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "f36d4b8fe9373b32d07f730739a5c12323fdf0d8aa6b7812fbcd2b526a9ed658").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
+SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").strip().lower() == "true"
 
 # Team-Portal: mehrere Zugangscodes (Komma-getrennt oder Label:Code)
 # Beispiel: TEAM_ACCESS_CODES=studio:Geheim123,gast:GastCode99
@@ -59,6 +61,8 @@ if not ADMIN_USERNAME or not ADMIN_PASSWORD:
     raise RuntimeError("MALVO_ADMIN_USERNAME oder MALVO_ADMIN_PASSWORD fehlt.")
 if len(ADMIN_PASSWORD) < 14:
     raise RuntimeError("MALVO_ADMIN_PASSWORD muss mindestens 14 Zeichen haben.")
+if APP_ENV == "production" and not SESSION_COOKIE_SECURE:
+    raise RuntimeError("SESSION_COOKIE_SECURE muss in production auf true stehen.")
 
 app = Flask(__name__, static_folder=None)
 app.config.update(
@@ -66,7 +70,7 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     SESSION_COOKIE_NAME="malvo_radio_session",
     SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true",
+    SESSION_COOKIE_SECURE=SESSION_COOKIE_SECURE,
     SESSION_COOKIE_SAMESITE="Lax",
     MAX_CONTENT_LENGTH=2 * 1024 * 1024,
 )
@@ -488,8 +492,20 @@ def csrf_required(fn):
 def moderator_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-        if not session.get("moderator"):
+        username = session.get("moderator")
+        if not username:
             return jsonify(error="Nicht angemeldet."), 401
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT username FROM moderators WHERE username=%s", (username,))
+                    account = cur.fetchone()
+        except Exception:
+            app.logger.exception("Moderator-Sitzung konnte nicht geprüft werden.")
+            return jsonify(error="Anmeldung kann momentan nicht geprüft werden."), 503
+        if not account:
+            session.clear()
+            return jsonify(error="Dein Konto ist nicht mehr aktiv. Bitte erneut anmelden."), 401
         return fn(*args, **kwargs)
     return wrapped
 
@@ -874,7 +890,7 @@ def maintenance_gate():
             "<!doctype html><html lang='de'><meta charset='utf-8'><title>Wartung</title>"
             "<body style='background:#090b16;color:white;font:18px Arial;text-align:center;padding:12vh 20px'>"
             "<h1>📻 MALVO.EU RADIO</h1><h2>Wir sind kurz offline.</h2><p>"
-            + setting_get("site_settings", "maintenance_message", "Wir sind bald wieder da.")
+            + html_escape(setting_get("site_settings", "maintenance_message", "Wir sind bald wieder da."))
             + "</p></body></html>",
             503,
         )
@@ -1006,8 +1022,27 @@ def team_lock():
 def team_session_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-        if not team_unlocked() or not session.get("team_peer_id"):
+        access_id = session.get("team_access_id")
+        if not team_unlocked() or not session.get("team_peer_id") or not access_id:
             return jsonify(error="Bitte zuerst den Team-Zugangscode eingeben."), 401
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT label,role FROM team_access_codes WHERE id=%s AND active=1",
+                        (access_id,)
+                    )
+                    access = cur.fetchone()
+        except Exception:
+            app.logger.exception("Team-Sitzung konnte nicht geprüft werden.")
+            return jsonify(error="Team-Zugang kann momentan nicht geprüft werden."), 503
+        if not access:
+            for key in ("team_access", "team_access_label", "team_access_id", "team_role", "team_peer_id", "team_csrf"):
+                session.pop(key, None)
+            return jsonify(error="Dein Team-Zugang wurde deaktiviert. Bitte erneut anmelden."), 401
+        # Rollenänderungen und Sperrungen gelten sofort für bestehende Sitzungen.
+        session["team_role"] = access.get("role") or "Teammitglied"
+        session["team_access_label"] = access["label"]
         return fn(*args, **kwargs)
     return wrapped
 
@@ -2584,8 +2619,20 @@ def dj_csrf_required(fn):
 def dj_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-        if not session.get("dj_id"):
+        dj_id = session.get("dj_id")
+        if not dj_id:
             return jsonify(error="Bitte als DJ anmelden."), 401
+        try:
+            with db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id FROM dj_accounts WHERE id=%s AND active=1", (dj_id,))
+                    account = cur.fetchone()
+        except Exception:
+            app.logger.exception("DJ-Sitzung konnte nicht geprüft werden.")
+            return jsonify(error="DJ-Anmeldung kann momentan nicht geprüft werden."), 503
+        if not account:
+            session.clear()
+            return jsonify(error="Dein DJ-Zugang ist nicht mehr aktiv. Bitte erneut anmelden."), 401
         return fn(*args, **kwargs)
     return wrapped
 
