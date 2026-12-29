@@ -15,7 +15,7 @@
 :root{--bg:#09130f;--card:#111f19;--line:#294638;--text:#f4f3e9;--soft:#c9d6cb;--mute:#a5b8a9;--cyan:#d8b45a;--pink:#c94c58;--green:#2d8a59;--gold:#e7c875}
 body.normal-design{--bg:#0b0d14;--card:#151827;--line:#292e48;--text:#f5f6ff;--soft:#c5c9dc;--mute:#9299b5;--cyan:#35d8ff;--pink:#ff4fd8;--green:#2d8a59;--gold:#e7c875}
 body.normal-design{background:radial-gradient(ellipse at 50% 0%,#20264a 0%,var(--bg) 58%)}
-body.normal-design .holiday-banner,body.normal-design .snow{display:none!important}
+body.normal-design .holiday-banner,body.normal-design .snow,body.normal-design .newyear-countdown{display:none!important}
 body.normal-design header{border-bottom-color:var(--line)}
 body.normal-design header:after{content:none}
 body.newyear-design{--bg:#100b20;--card:#1b1430;--line:#49336c;--text:#fff8ff;--soft:#e1d3ef;--mute:#b8a5ce;--cyan:#f4d36f;--pink:#d66bff;--green:#2d8a59;--gold:#ffd86b;background:radial-gradient(ellipse at 50% 0%,#45205f 0%,#17102a 48%,var(--bg) 82%)}
@@ -27,6 +27,20 @@ body.newyear-design #play{background:linear-gradient(135deg,#ffe28a,#d66bff)}
 body.newyear-design .player,body.newyear-design .day,body.newyear-design .wish{border-color:#61427e}
 body.newyear-design .newyear-countdown{border-color:#d19aff;background:linear-gradient(115deg,#25143f,#3c1b55 55%,#21153e);box-shadow:0 12px 45px #a84bff22}
 body.newyear-design .firework-burst i{box-shadow:0 -25px #ffe58a,18px -18px #ff70db,25px 0 #72e8ff,18px 18px #ffe58a,0 25px #ff70db,-18px 18px #72e8ff,-25px 0 #ffe58a,-18px -18px #ff70db}
+body.christmas-design{--bg:#09130f;--card:#111f19;--line:#294638;--text:#f4f3e9;--soft:#c9d6cb;--mute:#a5b8a9;--cyan:#d8b45a;--pink:#c94c58;--green:#2d8a59;--gold:#e7c875}
+body.christmas-design{background:radial-gradient(ellipse at 50% 0%,#183626 0%,var(--bg) 58%)}
+body.christmas-design header{border-bottom-color:var(--line)}
+body.summer-design{--bg:#071b20;--card:#10272b;--line:#24515a;--text:#f1fff9;--soft:#c3e5dc;--mute:#98c4ba;--cyan:#44e0d0;--pink:#ff8b67;--green:#4fc58a;--gold:#ffd166;background:radial-gradient(ellipse at 50% 0%,#15545a 0%,#0b2730 46%,var(--bg) 86%)}
+body.summer-design .holiday-banner,body.summer-design .snow,body.summer-design .newyear-countdown{display:none!important}
+body.summer-design header{border-bottom-color:#39818a}
+body.summer-design header:after{content:"☀  ✧  🌴  ✧  ☀";color:var(--gold);animation:summer-sparkle 3s ease-in-out infinite}
+body.summer-design .badge{border-color:var(--gold);color:var(--gold);background:#173b3a}
+body.summer-design #play{background:linear-gradient(135deg,#ffe28a,#44e0d0)}
+body.summer-design .player,body.summer-design .day,body.summer-design .wish{border-color:#34727a}
+body.summer-design:after{content:"";position:fixed;z-index:-1;pointer-events:none;inset:0;background:radial-gradient(circle at 88% 12%,rgba(255,209,102,.14),transparent 16%),radial-gradient(ellipse at 9% 80%,rgba(68,224,208,.1),transparent 28%);animation:summer-glow 9s ease-in-out infinite alternate}
+@keyframes summer-sparkle{0%,100%{opacity:.68}50%{opacity:1;text-shadow:0 0 14px #ffd16688}}
+@keyframes summer-glow{from{opacity:.55;transform:scale(.98)}to{opacity:1;transform:scale(1.04)}}
+@media(prefers-reduced-motion:reduce){body.summer-design:after,body.summer-design header:after{animation:none!important}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:radial-gradient(ellipse at 50% 0%,#183626 0%,var(--bg) 58%);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif}
 a{color:var(--mute);text-decoration:none}a:hover{color:var(--cyan)}
@@ -458,15 +472,30 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 </div>
 <script>
 (() => {
-  // Weihnachtsdesign bis 26.12.2026, 06:00 Uhr; danach Neujahrsdesign bis 01.01.2027, 06:00 Uhr.
-  const christmasDesignEnds = new Date(2026, 11, 26, 6, 0, 0).getTime();
-  const newyearDesignEnds = new Date(2027, 0, 1, 6, 0, 0).getTime();
+  // Saison-Designs richten sich nach der lokalen Zeit des Besuchers.
   function applySeasonalDesign() {
-    const now = Date.now();
-    const christmas = now < christmasDesignEnds;
-    const newyear = now >= christmasDesignEnds && now < newyearDesignEnds;
+    const now = new Date();
+    const month = now.getMonth();
+    const day = now.getDate();
+    const hour = now.getHours();
+    const summer = (month > 5 || (month === 5 && day >= 1)) && (month < 8 || (month === 8 && day < 1));
+    const christmas = month === 11 && day >= 20;
+    const newyear = (month === 11 && day >= 26 && (day > 26 || hour >= 6)) || (month === 0 && day === 1 && hour < 6);
+    const christmasOnly = christmas && !newyear;
     document.body.classList.toggle('newyear-design', newyear);
-    document.body.classList.toggle('normal-design', !christmas && !newyear);
+    document.body.classList.toggle('christmas-design', christmasOnly);
+    document.body.classList.toggle('summer-design', summer);
+    document.body.classList.toggle('normal-design', !christmas && !newyear && !summer);
+    const banner = document.querySelector('.holiday-banner');
+    if (banner) {
+      banner.querySelector('.holly').textContent = summer ? '☀ ✦ 🌴 ✦ ☀' : '❄ ✦ 🎄 ✦ ❄';
+      banner.querySelector('strong').textContent = summer ? 'DER SOMMER IST DA!' : 'FROHE WEIHNACHTEN!';
+      banner.querySelector('p').textContent = summer
+        ? 'Sonne, gute Laune und dein Lieblingssound – genieß den Sommer mit MALVO.EU RADIO! 🌴'
+        : 'Das MALVO.EU RADIO-Team wünscht dir gemütliche Feiertage, Freude und ganz viel Musik. ❤️';
+    }
+    const footer = document.querySelector('.site-footer > span');
+    if (footer) footer.textContent = summer ? '☀ Sommer-Sound · © MALVO.EU RADIO' : '🎄 Frohe Weihnachten · © MALVO.EU RADIO';
   }
   applySeasonalDesign();
   setInterval(applySeasonalDesign, 15000);
