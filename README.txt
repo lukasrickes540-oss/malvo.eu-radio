@@ -53,11 +53,6 @@ INSTALLATION (Windows)
 
 BOT-ANBINDUNG
 -------------
-- Der Radio-Bot kann alle 30 Sekunden seinen Online-Status an `/api/bot/status`
-  melden. Dafür muss `RADIO_BOT_API_KEY` sowohl in den EthioDeploy Env Vars als
-  auch in der `.env` des Bots identisch gesetzt sein (mindestens 24 Zeichen).
-- Admin und DJ-Portal lesen den letzten Status geschützt über ihre jeweilige
-  Anmeldung. Die Website zeigt den Bot nach 90 Sekunden ohne Heartbeat als offline.
 - MALVO_BOT_WEBHOOK_URL muss auf den tatsächlichen REST-Webhook deines Bots zeigen.
 - MALVO_BOT_TOKEN ist das Geheimnis, das dein Bot-Webhook erwartet.
 - Die konkrete URL und das erwartete JSON-Schema müssen zu deinem bestehenden

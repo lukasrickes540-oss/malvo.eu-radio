@@ -38,11 +38,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "d3eb1d7d5e26b69d9d2abd132d4dd462e8e0c18e8846f748c011fdba78294096").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
-RADIO_BOT_API_KEY = os.environ.get("RADIO_BOT_API_KEY", "d3eb1d7d5e26b69d9d2abd132d4dd462e8e0c18e8846f748c011fdba78294096").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").strip().lower() == "true"
 
@@ -767,7 +766,7 @@ async function logout(){try{await api('/api/auth/logout',{method:'POST',body:'{}
 function showApp(){document.getElementById('login').classList.add('hidden');document.getElementById('app').classList.remove('hidden');loadAll()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));document.getElementById(b.dataset.tab).classList.remove('hidden')});
 async function loadAll(){await Promise.allSettled([stats(),systemStatus(),users(),radio(),djs(),schedule(),wishes(),tickets(),applications(),website(),keys(),teamCodes(),audit()]);if(!window.malvoStatsTimer)window.malvoStatsTimer=setInterval(()=>{stats().catch(()=>{});systemStatus().catch(()=>{})},30000)}
-async function systemStatus(){const box=document.getElementById('systemStatus');if(!box)return;try{const d=await api('/api/admin/system-status');const row=(name,ok,detail)=>'<div class="status-row"><strong>'+esc(name)+'</strong><span>'+(ok?'🟢 Online':'🔴 Prüfen')+'</span><small>'+esc(detail||'')+'</small></div>';const bot=d.bot||{};const botDetail=bot.configured?(bot.gateway_connected?'Discord verbunden':'Heartbeat: '+(bot.last_seen_at||'noch keiner')+' · '+(bot.radio_count||0)+' Radio(s)'):'RADIO_BOT_API_KEY in den Env Vars fehlt';box.innerHTML=[row('Webserver',d.backend,'Flask-Anwendung'),row('MySQL-Datenbank',d.database,d.database?'Verbindung erfolgreich':'Datenbank nicht erreichbar'),row('laut.fm-Schnittstelle',d.lautfm,d.lautfm?'Hörerzahlen abrufbar':'Schnittstelle momentan nicht erreichbar'),row('Radio-Bot',bot.online,botDetail)].join('');}catch(e){box.textContent='Systemstatus konnte nicht geladen werden: '+e.message}}
+async function systemStatus(){const box=document.getElementById('systemStatus');if(!box)return;try{const d=await api('/api/admin/system-status');const row=(name,ok,detail)=>'<div class="status-row"><strong>'+esc(name)+'</strong><span>'+(ok?'🟢 Online':'🔴 Prüfen')+'</span><small>'+esc(detail||'')+'</small></div>';box.innerHTML=[row('Webserver',d.backend,'Flask-Anwendung'),row('MySQL-Datenbank',d.database,d.database?'Verbindung erfolgreich':'Datenbank nicht erreichbar'),row('laut.fm-Schnittstelle',d.lautfm,d.lautfm?'Hörerzahlen abrufbar':'Schnittstelle momentan nicht erreichbar')].join('');}catch(e){box.textContent='Systemstatus konnte nicht geladen werden: '+e.message}}
 async function stats(){let d=await api('/api/admin/stats');sUsers.textContent=d.users;sDjs.textContent=d.active_djs;sWishes.textContent=d.new_wishes;sTickets.textContent=d.open_tickets;sApplications.textContent=d.pending_applications;sOnlineTeam.textContent=d.online_team;sLiveShows.textContent=d.live_shows;sListeners.textContent=d.listeners_available?d.listeners:'–';statsUpdated.textContent='Zuletzt aktualisiert: '+new Date(d.refreshed_at||Date.now()).toLocaleString('de-DE')+' · Aktualisierung alle 30 Sekunden';activity.innerHTML=(d.recent||[]).map(x=>`<p>${esc(x.created_at)} – ${esc(x.actor)}: ${esc(x.action)}</p>`).join('')||'Keine Aktivitäten'}
 async function users(){let d=await api('/api/admin/users');userList.innerHTML='<table><tr><th>Name</th><th>Rolle</th><th>Erstellt</th><th></th></tr>'+d.users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.role)}</td><td>${u.created_at||''}</td><td>${u.protected?'Geschütztes Hauptkonto':'<button class="danger" onclick=\'delUser('+JSON.stringify(u.username)+')\'>Löschen</button>'}</td></tr>`).join('')+'</table>'}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -2401,9 +2400,6 @@ main{max-width:1280px;padding-top:34px}
 #djLivePanel{background:radial-gradient(ellipse at 100% 0,rgba(66,217,155,.09),transparent 44%),linear-gradient(150deg,rgba(24,32,28,.98),rgba(17,23,21,.98))}
 #djLivePanel.is-live{border-color:rgba(66,217,155,.42);box-shadow:0 0 28px rgba(66,217,155,.09)}
 #djLivePanel.is-live .dj-live-badge{color:#62eaae;border-color:rgba(66,217,155,.45);background:rgba(66,217,155,.1)}
-#djBotStatusPanel.is-bot-online{border-color:rgba(66,217,155,.32);background:radial-gradient(ellipse at 100% 0,rgba(66,217,155,.08),transparent 44%),linear-gradient(150deg,rgba(24,32,28,.98),rgba(17,23,21,.98))}
-#djBotStatusPanel .dj-live-badge.is-live{color:#62eaae;border-color:rgba(66,217,155,.45);background:rgba(66,217,155,.1)}
-.dj-bot-last-seen{display:block;color:#9ba99d;font-size:.78rem}
 #djLiveStart{background:linear-gradient(120deg,#ff795e,#f0a24f);color:#1b130f;box-shadow:0 8px 24px rgba(255,121,94,.15)}
 #djLiveEnd{border-color:rgba(255,121,94,.34);color:#ff9b83}
 #djWishPanel{background:radial-gradient(ellipse at 100% 0,rgba(243,189,85,.09),transparent 45%),linear-gradient(150deg,rgba(24,32,28,.98),rgba(17,23,21,.98));border-color:rgba(243,189,85,.18)}
@@ -2472,11 +2468,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
       <div id="email"></div>
     </div>
 
-    <div class="card" id="djBotStatusPanel">
-      <div class="dj-live-top"><div><div class="dj-section-kicker">VERBINDUNG ZUM STUDIO-PC</div><h3>🤖 Radio-Bot</h3></div><span id="djBotStatusBadge" class="dj-live-badge">WIRD GEPRÜFT</span></div>
-      <p id="djBotStatusText" class="sub" aria-live="polite">Bot-Status wird geladen …</p>
-      <small id="djBotLastSeen" class="dj-bot-last-seen"></small>
-    </div>
 
     <div class="card" id="djWishPanel">
       <h3>🎵 Wunschbox steuern</h3>
@@ -2597,8 +2588,6 @@ function show(d){
   $('djBioInput').value=d.bio||'';
   $('djAvatarPreview').src=d.avatar_url || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22104%22 height=%22104%22%3E%3Crect width=%22104%22 height=%22104%22 rx=%2252%22 fill=%22%231b2036%22/%3E%3Ctext x=%2252%22 y=%2263%22 text-anchor=%22middle%22 font-size=%2240%22 fill=%22%2322e3ff%22%3E'+encodeURIComponent((d.display_name||'DJ').trim().slice(0,1).toUpperCase())+'%3C/text%3E%3C/svg%3E';
   loadDJSchedule();
-  loadDJBotStatus();
-  if(!window.djBotStatusTimer)window.djBotStatusTimer=setInterval(loadDJBotStatus,30000);
   loadDJLiveStatus();
   loadDJWishbox();
   loadDJWishes();
@@ -2606,7 +2595,6 @@ function show(d){
   loadDJListenerCount();
   if(!window.djListenerTimer)window.djListenerTimer=setInterval(loadDJListenerCount,30000);
 }
-async function loadDJBotStatus(){try{const d=await api('/api/dj/bot-status');const badge=$('djBotStatusBadge');$('djBotStatusPanel').classList.toggle('is-bot-online',!!d.online);badge.classList.toggle('is-live',!!d.online);badge.textContent=d.online?'BOT ONLINE':'BOT OFFLINE';$('djBotStatusText').textContent=d.online?(d.gateway_connected?'Discord verbunden':'Bot läuft, Discord-Verbindung wird aufgebaut.'):'Der Bot meldet sich gerade nicht. Prüfe, ob er auf deinem PC läuft.';$('djBotLastSeen').textContent=d.last_seen_at?'Letzter Kontakt: '+new Date(d.last_seen_at).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr · '+d.connected_radios+' LiveKit-Radio(s) verbunden':(d.configured?'Warte auf den ersten Heartbeat vom Bot.':'RADIO_BOT_API_KEY in den Umgebungsvariablen fehlt.')}catch(e){$('djBotStatusText').textContent='Bot-Status konnte nicht geladen werden: '+e.message}}
 async function saveDJProfile(){try{const display_name=$('djDisplayNameInput').value.trim();if(display_name.length<2||display_name.length>120)throw Error('Dein DJ-Name muss 2 bis 120 Zeichen haben.');await api('/api/dj/profile',{method:'POST',body:JSON.stringify({display_name,bio:$('djBioInput').value})});$('djBioText').textContent=$('djBioInput').value||'Noch keine Beschreibung hinterlegt.';$('djName').textContent=display_name;$('welcome').textContent='Willkommen, '+display_name+'!';msg('DJ-Name und Profil gespeichert.')}catch(e){msg(e.message)}}
 async function uploadDJAvatar(){const f=$('djAvatarFile').files[0];if(!f){msg('Bitte zuerst ein Bild auswählen.');return}const data=new FormData();data.append('avatar',f);try{const r=await fetch('/api/dj/avatar',{method:'POST',headers:{'X-CSRF-Token':csrf},body:data});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Upload fehlgeschlagen.');$('djAvatarPreview').src=d.avatar_url+'?v='+Date.now();$('djAvatarFile').value='';msg('Dein Profilbild wurde gespeichert.')}catch(e){msg(e.message)}}
 async function loadDJListenerCount(){try{const r=await fetch('/api/site/listeners',{cache:'no-store'});const d=await r.json();if(!r.ok||!d.available)throw new Error('Hörerzahl nicht verfügbar');$('djListenerCount').textContent=Number(d.listeners).toLocaleString('de-DE');$('djListenerUpdated').textContent='laut.fm · aktuell';}catch(e){$('djListenerCount').textContent='–';$('djListenerUpdated').textContent='Zahl momentan nicht verfügbar';}}
@@ -2697,11 +2685,6 @@ def dj_required(fn):
         return fn(*args, **kwargs)
     return wrapped
 
-
-@app.get("/api/dj/bot-status")
-@dj_required
-def dj_radio_bot_status():
-    return jsonify(radio_bot_status_snapshot())
 
 def dj_public_data(row):
     return {"id": row["id"], "username": row["username"], "display_name": row["display_name"],
@@ -3797,82 +3780,8 @@ def admin_system_status():
         backend=True,
         database=database_ok,
         lautfm=listener_count is not None,
-        bot=radio_bot_status_snapshot(),
         checked_at=datetime.now(timezone.utc).isoformat()
     )
-
-
-def radio_bot_status_snapshot():
-    configured = len(RADIO_BOT_API_KEY) >= 24
-    offline = {
-        "configured": configured,
-        "online": False,
-        "gateway_connected": False,
-        "live_dj": False,
-        "maintenance": False,
-        "radio_count": 0,
-        "connected_radios": 0,
-        "last_seen_at": ""
-    }
-    if not configured:
-        return offline
-    try:
-        raw = setting_get("site_settings", "radio_bot_heartbeat", "")
-        heartbeat = json.loads(raw) if raw else {}
-        if not isinstance(heartbeat, dict):
-            return offline
-        seen_at = str(heartbeat.get("seen_at", ""))
-        seen_time = datetime.fromisoformat(seen_at.replace("Z", "+00:00"))
-        if seen_time.tzinfo is None:
-            seen_time = seen_time.replace(tzinfo=timezone.utc)
-        age_seconds = (datetime.now(timezone.utc) - seen_time.astimezone(timezone.utc)).total_seconds()
-        status = heartbeat.get("status", {})
-        if not isinstance(status, dict):
-            status = {}
-        radio_count = max(0, min(1000, int(status.get("radio_count", 0))))
-        connected_radios = max(0, min(radio_count, int(status.get("connected_radios", 0))))
-        return {
-            "configured": True,
-            "online": 0 <= age_seconds <= 90,
-            "gateway_connected": bool(status.get("gateway_connected")),
-            "live_dj": bool(status.get("live_dj")),
-            "maintenance": bool(status.get("maintenance")),
-            "radio_count": radio_count,
-            "connected_radios": connected_radios,
-            "last_seen_at": seen_time.astimezone(timezone.utc).isoformat()
-        }
-    except Exception:
-        app.logger.exception("Radio-Bot-Status konnte nicht gelesen werden.")
-        return offline
-
-
-@app.post("/api/bot/status")
-@limiter.limit("30 per minute")
-def radio_bot_status_heartbeat():
-    if len(RADIO_BOT_API_KEY) < 24:
-        return jsonify(error="Radio-Bot-Status ist nicht konfiguriert."), 503
-    authorization = request.headers.get("Authorization", "")
-    supplied_key = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
-    if not supplied_key or not secrets.compare_digest(supplied_key, RADIO_BOT_API_KEY):
-        return jsonify(error="Nicht autorisiert."), 401
-    data = json_body()
-    radios = data.get("radios", [])
-    if not isinstance(radios, list):
-        radios = []
-    heartbeat = {
-        "seen_at": datetime.now(timezone.utc).isoformat(),
-        "status": {
-            "gateway_connected": bool(data.get("gateway_connected")),
-            "live_dj": bool(data.get("live_dj")),
-            "maintenance": bool(data.get("maintenance")),
-            "radio_count": min(len(radios), 1000),
-            "connected_radios": min(sum(1 for radio in radios[:1000]
-                                         if isinstance(radio, dict) and radio.get("connected")), 1000)
-        }
-    }
-    setting_set("site_settings", "radio_bot_heartbeat", json.dumps(heartbeat, separators=(",", ":")))
-    return jsonify(ok=True)
-
 
 @app.get("/api/admin/stats")
 @admin_required
