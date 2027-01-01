@@ -3929,6 +3929,8 @@ def security_headers(response):
 
     # Alle HTML-Portale bekommen dieselbe PWA-Installation und das zentrale App-Branding.
     if response.status_code < 400 and response.mimetype == "text/html" and not request.path.startswith("/api/"):
+        # send_from_directory uses direct passthrough; disable it before editing HTML.
+        response.direct_passthrough = False
         html = response.get_data(as_text=True)
         if "</head>" in html:
             additions = []
@@ -3960,6 +3962,7 @@ def security_headers(response):
         if "</body>" in html and 'src="/pwa.js"' not in html:
             html = html.replace("</body>", '<script defer src="/pwa.js"></script></body>', 1)
         response.set_data(html)
+        response.headers.pop("ETag", None)
     return response
 
 @app.errorhandler(413)
