@@ -1,10 +1,11 @@
-const CACHE_NAME = "malvo-pwa-shell-v1";
+const CACHE_NAME = "malvo-pwa-shell-v2";
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
   "/pwa.js",
   "/malvo-icon-192.png",
-  "/malvo-icon-512.png"
+  "/malvo-icon-512.png",
+  "/malvo-icon.svg"
 ];
 
 self.addEventListener("install", event => {
