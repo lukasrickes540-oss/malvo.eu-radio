@@ -38,10 +38,10 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # Keine produktiven Geheimnisse als Code-Standardwerte hinterlegen.
-SECRET_KEY = os.environ.get("SECRET_KEY", "b90466f89fe96e29ade84e8502faa98a402bebf535d6efdf8b3f930388aa7cff").strip()
-DATABASE_URL = os.environ.get("DATABASE_URL", "mysql://u_cmxi42fk61vct01o1nekvn0c7:505af7ad59e41bf1da589a4defd5079f94081531c87dac30@ethiodeploy-shared-mysql:3306/a_cmxi42fk61vct01o1nekvn0c7").strip()
-ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "dj lukas").strip()
-ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "lukas2008!!!!!").strip()
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+ADMIN_USERNAME = os.environ.get("MALVO_ADMIN_USERNAME", "").strip()
+ADMIN_PASSWORD = os.environ.get("MALVO_ADMIN_PASSWORD", "").strip()
 APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
 SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").strip().lower() == "true"
 
@@ -863,6 +863,12 @@ def admin_dashboard():
 # WEBSITE / MAINTENANCE
 # =========================================================
 
+PWA_ASSET_PATHS = frozenset({
+    "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/offline.html",
+    "/malvo-icon-192.png", "/malvo-icon-512.png"
+})
+
+
 @app.after_request
 def security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -879,7 +885,7 @@ def security_headers(response):
 
 @app.before_request
 def maintenance_gate():
-    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin", "/team") or request.path.startswith("/api/team/"):
+    if request.path.startswith("/api/auth/") or request.path in ("/health", "/admin", "/team") or request.path in PWA_ASSET_PATHS or request.path.startswith("/api/team/"):
         return None
     if request.path.startswith("/api/admin/") and session.get("moderator") == ADMIN_USERNAME:
         return None
@@ -900,6 +906,36 @@ def maintenance_gate():
 @app.get("/")
 def index():
     return send_from_directory(BASE_DIR, "index.html")
+
+
+@app.get("/manifest.webmanifest")
+def pwa_manifest():
+    return send_from_directory(BASE_DIR, "manifest.webmanifest", mimetype="application/manifest+json")
+
+
+@app.get("/service-worker.js")
+def pwa_service_worker():
+    return send_from_directory(BASE_DIR, "service-worker.js", mimetype="application/javascript")
+
+
+@app.get("/pwa.js")
+def pwa_client_script():
+    return send_from_directory(BASE_DIR, "pwa.js", mimetype="application/javascript")
+
+
+@app.get("/offline.html")
+def pwa_offline_page():
+    return send_from_directory(BASE_DIR, "offline.html", mimetype="text/html")
+
+
+@app.get("/malvo-icon-192.png")
+def pwa_icon_192():
+    return send_from_directory(BASE_DIR, "malvo-icon-192.png", mimetype="image/png")
+
+
+@app.get("/malvo-icon-512.png")
+def pwa_icon_512():
+    return send_from_directory(BASE_DIR, "malvo-icon-512.png", mimetype="image/png")
 
 
 # Öffentliche laut.fm-Hörerzahl mit kurzem Cache, damit Admin und DJ dieselbe Quelle nutzen.
@@ -3876,11 +3912,55 @@ def security_headers(response):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
-    response.headers["Cache-Control"] = "no-store" if request.path.startswith("/api/") or request.path == "/admin" else "public, max-age=300"
+
+    if request.path.startswith("/api/") or request.path in ("/admin", "/dj", "/team"):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    elif request.path in PWA_ASSET_PATHS:
+        response.headers["Cache-Control"] = "no-cache, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    else:
+        response.headers["Cache-Control"] = "public, max-age=300"
+
+    if request.path == "/service-worker.js":
+        response.headers["Service-Worker-Allowed"] = "/"
     if APP_ENV == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    return response
 
+    # Alle HTML-Portale bekommen dieselbe PWA-Installation und das zentrale App-Branding.
+    if response.status_code < 400 and response.mimetype == "text/html" and not request.path.startswith("/api/"):
+        html = response.get_data(as_text=True)
+        if "</head>" in html:
+            additions = []
+            if 'rel="manifest"' not in html:
+                additions.append('<link rel="manifest" href="/manifest.webmanifest">')
+            if 'rel="apple-touch-icon"' not in html:
+                additions.append('<link rel="apple-touch-icon" href="/malvo-icon-192.png">')
+            if 'name="apple-mobile-web-app-capable"' not in html:
+                additions.append('<meta name="apple-mobile-web-app-capable" content="yes">')
+            if 'name="mobile-web-app-capable"' not in html:
+                additions.append('<meta name="mobile-web-app-capable" content="yes">')
+            if 'name="apple-mobile-web-app-title"' not in html:
+                additions.append('<meta name="apple-mobile-web-app-title" content="MALVO RADIO">')
+            if 'rel="icon" type="image/png"' not in html:
+                additions.append('<link rel="icon" type="image/png" sizes="192x192" href="/malvo-icon-192.png">')
+
+            html = html.replace("</head>", "".join(additions) + "</head>", 1)
+            theme_match = re.search(r'<meta\s+name=["\']theme-color["\'][^>]*>', html, re.I)
+            if theme_match:
+                tag = theme_match.group(0)
+                if re.search(r'content=["\'][^"\']*["\']', tag, re.I):
+                    tag = re.sub(r'content=["\'][^"\']*["\']', 'content="#0b0d1d"', tag, count=1, flags=re.I)
+                else:
+                    tag = tag[:-1] + ' content="#0b0d1d">'
+                html = html[:theme_match.start()] + tag + html[theme_match.end():]
+            else:
+                html = html.replace("</head>", '<meta name="theme-color" content="#0b0d1d"></head>', 1)
+
+        if "</body>" in html and 'src="/pwa.js"' not in html:
+            html = html.replace("</body>", '<script defer src="/pwa.js"></script></body>', 1)
+        response.set_data(html)
+    return response
 
 @app.errorhandler(413)
 def too_large(_error):
