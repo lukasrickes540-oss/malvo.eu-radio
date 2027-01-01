@@ -42,7 +42,7 @@ self.addEventListener("fetch", event => {
 
   const cacheable = [
     "/offline.html", "/manifest.webmanifest", "/pwa.js",
-    "/malvo-icon-192.png", "/malvo-icon-512.png"
+    "/malvo-icon-192.png", "/malvo-icon-512.png", "/malvo-icon.svg"
   ];
   if (cacheable.includes(url.pathname)) {
     event.respondWith(
