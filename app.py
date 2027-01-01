@@ -865,7 +865,7 @@ def admin_dashboard():
 
 PWA_ASSET_PATHS = frozenset({
     "/manifest.webmanifest", "/service-worker.js", "/pwa.js", "/offline.html",
-    "/malvo-icon-192.png", "/malvo-icon-512.png"
+    "/malvo-icon-192.png", "/malvo-icon-512.png", "/malvo-icon.svg"
 })
 
 
@@ -936,6 +936,11 @@ def pwa_icon_192():
 @app.get("/malvo-icon-512.png")
 def pwa_icon_512():
     return send_from_directory(BASE_DIR, "malvo-icon-512.png", mimetype="image/png")
+
+
+@app.get("/malvo-icon.svg")
+def pwa_icon_svg():
+    return send_from_directory(BASE_DIR, "malvo-icon.svg", mimetype="image/svg+xml")
 
 
 # Öffentliche laut.fm-Hörerzahl mit kurzem Cache, damit Admin und DJ dieselbe Quelle nutzen.
@@ -3952,7 +3957,7 @@ def security_headers(response):
             if theme_match:
                 tag = theme_match.group(0)
                 if re.search(r'content=["\'][^"\']*["\']', tag, re.I):
-                    tag = re.sub(r'content=["\'][^"\']*["\']', 'content="#0b0d1d"', tag, count=1, flags=re.I)
+                    tag = re.sub(r'content=["\'][^"\']*["\']', 'content="#080808"', tag, count=1, flags=re.I)
                 else:
                     tag = tag[:-1] + ' content="#0b0d1d">'
                 html = html[:theme_match.start()] + tag + html[theme_match.end():]
