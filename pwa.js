@@ -10,7 +10,7 @@
     }, { once: true });
   }
 
-  if (standalone()) return;
+  if (standalone()) { document.documentElement.classList.add("malvo-standalone"); return; }
   try { if (sessionStorage.getItem("malvo-pwa-dismissed") === "1") return; } catch (_) {}
 
   let installPrompt = null;
@@ -19,12 +19,12 @@
 
   const style = document.createElement("style");
   style.textContent = `
-    #malvo-pwa-banner{position:fixed;z-index:10050;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100vw - 24px));display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #3479e8;border-radius:17px;background:linear-gradient(110deg,rgba(8,18,48,.97),rgba(36,13,65,.97));box-shadow:0 12px 38px #0009,0 0 24px #166dff44;color:#f5f7ff;font:600 14px system-ui,sans-serif;backdrop-filter:blur(14px)}
+    #malvo-pwa-banner{position:fixed;z-index:10050;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100vw - 24px));display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid rgba(212,175,55,.48);border-radius:17px;background:linear-gradient(110deg,rgba(10,10,9,.98),rgba(38,29,12,.98));box-shadow:0 12px 38px #0009,0 0 24px #d4af3728;color:#f5f7ff;font:600 14px system-ui,sans-serif;backdrop-filter:blur(14px)}
     #malvo-pwa-banner .malvo-pwa-mark{width:38px;height:38px;flex:none;border-radius:12px;background:#0b1536 url('/malvo-icon-192.png') center/cover no-repeat;box-shadow:0 0 14px #167dff55}
     #malvo-pwa-banner .malvo-pwa-copy{flex:1;min-width:0;line-height:1.35}
-    #malvo-pwa-banner .malvo-pwa-copy small{display:block;color:#aabce6;font-weight:400;margin-top:3px}
-    #malvo-pwa-install{border:0;border-radius:11px;padding:10px 13px;background:linear-gradient(100deg,#0879ed,#852eea);color:white;font:700 13px system-ui,sans-serif;white-space:nowrap;cursor:pointer}
-    #malvo-pwa-close{border:0;background:transparent;color:#aabce6;font-size:22px;line-height:1;padding:3px;cursor:pointer}
+    #malvo-pwa-banner .malvo-pwa-copy small{display:block;color:#c7b98e;font-weight:400;margin-top:3px}
+    #malvo-pwa-install{border:0;border-radius:11px;padding:10px 13px;background:linear-gradient(100deg,#f7e7b0,#9a7020);color:#171107;font:700 13px system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+    #malvo-pwa-close{border:0;background:transparent;color:#c7b98e;font-size:22px;line-height:1;padding:3px;cursor:pointer}
     @media(prefers-reduced-motion:no-preference){#malvo-pwa-banner{animation:malvo-pwa-in .28s ease-out}@keyframes malvo-pwa-in{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}}
     @media(max-width:420px){#malvo-pwa-banner{gap:8px;padding:10px}#malvo-pwa-install{padding:10px 9px;font-size:12px}#malvo-pwa-banner .malvo-pwa-copy{font-size:13px}}
   `;
