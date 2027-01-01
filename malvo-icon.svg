@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f7e7b0"/><stop offset=".48" stop-color="#d4af37"/><stop offset="1" stop-color="#8d671d"/></linearGradient>
+ <radialGradient id="shine"><stop stop-color="#5a4316"/><stop offset="1" stop-color="#080808"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="112" fill="#080808"/>
+<rect x="13" y="13" width="486" height="486" rx="101" fill="none" stroke="url(#gold)" stroke-width="8"/>
+<circle cx="256" cy="256" r="166" fill="url(#shine)" stroke="url(#gold)" stroke-width="9"/>
+<circle cx="256" cy="256" r="133" fill="none" stroke="#d4af37" stroke-opacity=".55" stroke-width="3"/>
+<path d="M206 150v212l166-106z" fill="url(#gold)"/>
+<circle cx="256" cy="256" r="20" fill="#080808" stroke="#f7e7b0" stroke-width="5"/>
+<text x="256" y="438" text-anchor="middle" fill="#f7e7b0" font-family="Arial,sans-serif" font-size="36" font-weight="700" letter-spacing="7">MALVO</text>
+</svg>
