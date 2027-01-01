@@ -2,10 +2,10 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MALVO.EU RADIO – Dein Sound. Dein Moment!</title>
 <meta name="description" content="MALVO.EU RADIO – Musik, DJs, Sendungen und Musikwünsche live im Stream.">
-<meta name="theme-color" content="#102018">
+<meta name="theme-color" content="#080808">
 <meta property="og:title" content="malvo.eu radio – Dein Sound. Live aus dem Studio.">
 <meta property="og:description" content="Musik, Mixsets und Wünsche aus der Community – direkt vom DJ-Pult.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0d14'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23ff4fd8'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%230b0d14'/%3E%3C/svg%3E">
@@ -367,6 +367,118 @@ button:hover,.btn:hover,.primary:hover{transform:translateY(-2px);filter:brightn
 .traffic-filter,.traffic-refresh{transition:transform .2s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease}
 .traffic-filter:hover,.traffic-refresh:not(:disabled):hover{transform:translateY(-2px);box-shadow:0 7px 20px rgba(34,211,238,.12)}
 @media(prefers-reduced-motion:reduce){#title.track-change,#artist.track-change,.countdown-unit b.tick,.malvo-news-card,.malvo-traffic-card{animation:none!important}.malvo-news-card,.malvo-traffic-card,.traffic-filter,.traffic-refresh{transition:none!important}.malvo-news-card:hover,.malvo-traffic-card:hover,.traffic-filter:hover,.traffic-refresh:hover{transform:none}}
+</style>
+
+
+<style id="malvo-luxury-app-style">
+/* MALVO Luxury Black & Gold – nur in der installierten mobilen App */
+@media (max-width: 760px) {
+  html.malvo-standalone, html.malvo-standalone body { min-height:100%; background:#080808!important; }
+  html.malvo-standalone body,
+  html.malvo-standalone body.normal-design,
+  html.malvo-standalone body.newyear-design,
+  html.malvo-standalone body.christmas-design,
+  html.malvo-standalone body.summer-design {
+    --bg:#080808; --card:#151515; --line:rgba(212,175,55,.25);
+    --text:#f7f3e8; --soft:#d4cdbb; --mute:#a99d7e;
+    --cyan:#d4af37; --pink:#b88a35; --green:#c5a34b; --gold:#f7e7b0;
+    background:radial-gradient(ellipse at 50% -10%,#3b2b0d 0%,#15110a 34%,#080808 72%)!important;
+    padding-bottom:calc(94px + env(safe-area-inset-bottom));
+  }
+  html.malvo-standalone body:before {
+    content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
+    background:radial-gradient(circle at 18% 22%,rgba(212,175,55,.12),transparent 25%),
+      radial-gradient(circle at 82% 68%,rgba(247,231,176,.07),transparent 26%),
+      radial-gradient(circle,rgba(247,231,176,.34) 1px,transparent 1.8px);
+    background-size:auto,auto,145px 145px;animation:malvoGoldDust 22s linear infinite;
+  }
+  @keyframes malvoGoldDust { to { background-position:0 0,0 0,145px 290px; } }
+  html.malvo-standalone .wrap {width:100%;max-width:none;padding:0 17px 30px;gap:30px}
+  html.malvo-standalone header {
+    min-height:66px;position:relative;top:auto;margin:0 -17px;padding:0 18px;
+    background:rgba(9,9,9,.88);border-bottom:1px solid rgba(212,175,55,.34);
+    backdrop-filter:blur(18px);z-index:5
+  }
+  html.malvo-standalone header:after {content:"";display:none}
+  html.malvo-standalone .logo {font-size:21px;letter-spacing:.5px;color:#f7e7b0}
+  html.malvo-standalone .logo span {color:#d4af37}
+  html.malvo-standalone nav {
+    position:fixed;z-index:10020;left:10px;right:10px;bottom:calc(9px + env(safe-area-inset-bottom));
+    display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;
+    padding:9px 7px;border:1px solid rgba(212,175,55,.38);border-radius:19px;
+    background:rgba(12,12,12,.94);box-shadow:0 12px 38px #000b,0 0 24px rgba(212,175,55,.12);
+    backdrop-filter:blur(22px);scrollbar-width:none
+  }
+  html.malvo-standalone nav::-webkit-scrollbar {display:none}
+  html.malvo-standalone nav a {
+    flex:0 0 auto;min-height:39px;display:flex;align-items:center;justify-content:center;
+    padding:0 12px;border:1px solid transparent;border-radius:12px;
+    color:#c8bea4;font-size:12px;font-weight:700;white-space:nowrap
+  }
+  html.malvo-standalone nav a:active {background:rgba(212,175,55,.16);border-color:#9c7a25;color:#f7e7b0}
+  html.malvo-standalone .hero {display:flex;flex-direction:column;align-items:stretch;gap:17px}
+  html.malvo-standalone .hero .col {gap:16px}
+  html.malvo-standalone .badge {background:rgba(212,175,55,.09);border-color:#9b7928;color:#f0d98a}
+  html.malvo-standalone .dot {background:#d4af37;box-shadow:0 0 12px #d4af37}
+  html.malvo-standalone h1 {font-size:clamp(34px,10vw,48px);letter-spacing:-1.6px}
+  html.malvo-standalone h1 span {color:#e2c36b}
+  html.malvo-standalone .lead {font-size:15px;line-height:1.55;color:#c9c0aa}
+  html.malvo-standalone .art {height:auto;min-height:190px;order:-1}
+  html.malvo-standalone .glow {width:230px;background:radial-gradient(circle,rgba(212,175,55,.25),transparent 70%);animation:malvoGoldBreathe 5s ease-in-out infinite}
+  @keyframes malvoGoldBreathe {50%{transform:scale(1.13);opacity:.65}}
+  html.malvo-standalone .cover {
+    width:min(190px,52vw);margin-right:-35px;border:1px solid rgba(247,231,176,.55);
+    border-radius:20px;background:linear-gradient(145deg,#f7e7b0,#b88a35 48%,#332309);
+    color:#171107;font-size:19px;box-shadow:0 18px 48px #000b,0 0 28px rgba(212,175,55,.18)
+  }
+  html.malvo-standalone .disc {width:min(190px,52vw);background:repeating-radial-gradient(circle,#080808 0,#080808 3px,#292216 4px,#080808 6px)}
+  html.malvo-standalone .disc i {background:linear-gradient(145deg,#f7e7b0,#9b7928)}
+  html.malvo-standalone .player,html.malvo-standalone .wish,html.malvo-standalone .day,
+  html.malvo-standalone .team-card,html.malvo-standalone .application,
+  html.malvo-standalone .malvo-onair,html.malvo-standalone .official-server {
+    background:linear-gradient(145deg,rgba(25,23,18,.97),rgba(13,13,13,.97));
+    border:1px solid rgba(212,175,55,.28);border-radius:21px;
+    box-shadow:0 12px 32px rgba(0,0,0,.3),inset 0 1px rgba(247,231,176,.045)
+  }
+  html.malvo-standalone #play,html.malvo-standalone .wish button,
+  html.malvo-standalone .application button,html.malvo-standalone .server-join {
+    background:linear-gradient(125deg,#f7e7b0,#d4af37 52%,#9a7020);
+    color:#171107;border:1px solid #f3d982;box-shadow:0 7px 22px rgba(212,175,55,.2)
+  }
+  html.malvo-standalone .bar {background:#39301b}
+  html.malvo-standalone .bar i {background:linear-gradient(90deg,#9a7020,#f7e7b0,#d4af37)}
+  html.malvo-standalone input[type=range] {accent-color:#d4af37}
+  html.malvo-standalone .malvo-equalizer span,
+  html.malvo-standalone .malvo-waveform i {background:linear-gradient(to top,#9a7020,#f7e7b0)!important;box-shadow:0 0 9px rgba(212,175,55,.22)}
+  html.malvo-standalone section {gap:17px;scroll-margin-top:12px}
+  html.malvo-standalone .sh {align-items:flex-start;flex-direction:column;gap:5px}
+  html.malvo-standalone .sh h2,html.malvo-standalone section h2 {color:#f3e2aa;font-size:25px}
+  html.malvo-standalone .sh span {font-size:12px}
+  html.malvo-standalone .plan,html.malvo-standalone .team-grid,
+  html.malvo-standalone .malvo-news-grid,html.malvo-standalone .malvo-traffic-grid {grid-template-columns:1fr}
+  html.malvo-standalone .team-card {padding:15px}
+  html.malvo-standalone .tr {background:#15130e;border:1px solid rgba(212,175,55,.13)}
+  html.malvo-standalone .tr.now,html.malvo-standalone .day.first {border-color:#d4af37}
+  html.malvo-standalone .wish,html.malvo-standalone .application {padding:20px}
+  html.malvo-standalone .wish input[type=text],html.malvo-standalone .application input,
+  html.malvo-standalone .application textarea {background:#090909;border-color:#55451f;color:#f7f3e8}
+  html.malvo-standalone .malvo-news-card,html.malvo-standalone .malvo-traffic-card {
+    background:linear-gradient(145deg,#191710,#0e0e0e);border-color:rgba(212,175,55,.22)
+  }
+  html.malvo-standalone .malvo-news-card h3,html.malvo-standalone .malvo-traffic-card h3 {color:#f3e2aa}
+  html.malvo-standalone .malvo-news-card a {color:#e2c36b}
+  html.malvo-standalone .traffic-filter,html.malvo-standalone .traffic-refresh {
+    background:#17140d;border-color:#66501f;color:#e8d28d
+  }
+  html.malvo-standalone footer {border-color:rgba(212,175,55,.25)}
+  html.malvo-standalone .malvo-onair-eq i {background:#d4af37}
+  html.malvo-standalone .holiday-banner,html.malvo-standalone .snow,
+  html.malvo-standalone .newyear-countdown {display:none!important}
+  html.malvo-standalone .malvo-loader,html.malvo-standalone .malvo-transition {background:#080808}
+}
+@media (prefers-reduced-motion:reduce) {
+  html.malvo-standalone body:before,html.malvo-standalone .glow {animation:none!important}
+}
 </style>
 
 </head>
