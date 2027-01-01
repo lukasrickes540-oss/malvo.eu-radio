@@ -9,12 +9,13 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#0b0d1d",
-  "theme_color": "#0b0d1d",
+  "background_color": "#080808",
+  "theme_color": "#080808",
   "categories": ["music", "entertainment"],
   "prefer_related_applications": false,
   "icons": [
     { "src": "/malvo-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/malvo-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/malvo-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/malvo-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }
